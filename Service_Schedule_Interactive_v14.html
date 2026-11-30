@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- แถบเครื่องมือหลัก (Main Toolbar) -->
+  <header class="toolbar">
+    <div class="toolbar-group">
+      <button type="button" class="btn btn-blue" onclick="openStaffModal(null)">
+        👤+ เพิ่มบุคลากร
+      </button>
+      <button type="button" class="btn btn-teal" onclick="addRow()">
+        ➕ เพิ่มแถวงาน
+      </button>
+      <button type="button" class="btn btn-purple" onclick="openTypeModal()">
+        🏷️ จัดการประเภทงาน
+      </button>
+      <button type="button" class="btn btn-indigo" onclick="openTableColorModal()">
+        🎨 เปลี่ยนสีตาราง
+      </button>
+    </div>
+
+    <div class="toolbar-group">
+      <button type="button" class="btn btn-green" onclick="saveLocal(true)">
+        💾 บันทึกในเครื่อง
+      </button>
+      <button type="button" class="btn btn-orange" onclick="exportImage()">
+        🖼️ Export รูปภาพ (PNG)
+      </button>
+      <button type="button" class="btn btn-slate" onclick="window.print()">
+        🖨️ พิมพ์ / PDF
+      </button>
+      <button type="button" class="btn btn-slate" onclick="exportJSON()">
+        📤 Export JSON
+      </button>
+      <button type="button" class="btn btn-slate" onclick="document.getElementById('importJsonInput').click()">
+        📥 Import JSON
+      </button>
+      <button type="button" class="btn btn-outline" onclick="resetAllData()" title="คืนค่าเริ่มต้นทั้งหมด">
+        ↺ รีเซ็ต
+      </button>
+      <input
+        type="file"
+        id="importJsonInput"
+        accept=".json"
+        style="display: none;"
+        onchange="importJSON(event)"
+      >
+    </div>
+  </header>
+
+  <!-- แถบตัวกรอง ค้นหา และตั้งวันที่ด่วน (Sub-Toolbar) -->
+  <section class="sub-toolbar" aria-label="ตัวกรองและเครื่องมือด่วน">
+    <div class="filter-bar" id="filterBar"></div>
+
+    <div class="quick-tools">
+      <div class="quick-input-group">
+        <span>📅</span>
+        <input
+          type="text"
+          id="batchDateInput"
+          placeholder="เช่น 30 Nov 26"
+          aria-label="ระบุวันที่สำหรับทุกแถว"
+        >
+        <button type="button" class="btn btn-blue" style="padding: 5px 10px; font-size: 12px;" onclick="applyDateToAllRows()">
+          ตั้งวันที่ทุกแถว
+        </button>
+      </div>
+
+      <input
+        type="search"
+        id="searchInput"
+        class="search-input"
+        placeholder="🔍 ค้นหาชื่อ / บริษัท / งาน..."
+        oninput="handleSearch(this.value)"
+      >
+    </div>
+  </section>
+
+  <!-- กระดานตารางงานหลักสำหรับแสดงผลและ Export (Main Capture Board) -->
+  <main id="capture-board">
+    <div class="board-header">
+      <div
+        class="board-title"
+        id="boardTitle"
+        contenteditable="true"
+        onblur="updateBoardTitle(this.innerText)"
+      >ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</div>
+    </div>
+
+    <!-- แถบรูปโปรไฟล์บุคลากรด้านบน (ลากสลับตำแหน่งได้) -->
+    <div class="staff-strip" id="staffStrip"></div>
+
+    <!-- ตารางลงงานบุคคล -->
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 46px;">ลำดับ</th>
+            <th style="width: 54px;">รูป</th>
+            <th style="width: 135px;">เจ้าหน้าที่</th>
+            <th style="width: 98px;">วันที่</th>
+            <th style="width: 215px;">ชื่อบริษัท / สถานที่</th>
+            <th style="width: 145px;">อำเภอ / จังหวัด</th>
+            <th>รายละเอียด</th>
+            <th style="width: 150px;">ประเภทงาน</th>
+            <th class="no-export" style="width: 122px;">จัดการ</th>
+          </tr>
+        </thead>
+        <tbody id="scheduleBody"></tbody>
+      </table>
+    </div>
+
+    <!-- ส่วนสรุปยอดรวมด้านล่าง -->
+    <div class="summary-section">
+      <div class="summary-label">สรุปยอดรวม</div>
+      <div class="summary-cards" id="summaryCards"></div>
+    </div>
+  </main>
+
+  <!-- Popover: เปลี่ยนสีรายแถว / รายช่องข้อมูลโดยตรงบนตาราง -->
+  <div class="color-popover" id="rowColorPopover">
+    <div class="popover-header">
+      <span>🎨 เปลี่ยนสีในตาราง</span>
+      <button type="button" class="popover-close" onclick="closeRowColorPopover()">✕</button>
+    </div>
+
+    <div class="target-tabs">
+      <button type="button" class="target-tab active" id="tabTargetRow" onclick="setPopoverTargetMode('row')">
+        ทั้งแถวนี้
+      </button>
+      <button type="button" class="target-tab" id="tabTargetCell" onclick="setPopoverTargetMode('cell')">
+        เฉพาะช่องข้อมูล
+      </button>
+    </div>
+
+    <div class="cell-col-selector" id="cellColSelectorWrap">
+      <select id="popoverCellCol" class="form-control" style="padding: 5px 8px; font-size: 12.5px;" onchange="renderPopoverControls()">
+        <option value="staff">ช่อง: เจ้าหน้าที่</option>
+        <option value="date">ช่อง: วันที่</option>
+        <option value="company">ช่อง: ชื่อบริษัท / สถานที่</option>
+        <option value="district">ช่อง: อำเภอ / จังหวัด</option>
+        <option value="detail" selected>ช่อง: รายละเอียด</option>
+        <option value="type">ช่อง: ประเภทงาน</option>
+      </select>
+    </div>
+
+    <div class="swatch-grid" id="popoverSwatches"></div>
+
+    <div class="custom-picker-row">
+      <span>กำหนดสีเอง:</span>
+      <input
+        type="color"
+        id="popoverCustomColor"
+        value="#dbeafe"
+        oninput="applyPopoverColor(this.value)"
+      >
+    </div>
+
+    <button
+      type="button"
+      class="btn btn-outline"
+      style="width: 100%; justify-content: center; font-size: 12px;"
+      onclick="clearRowOrCellColor()"
+    >
+      ↺ ล้างสีพิเศษ (ใช้สีมาตรฐาน)
+    </button>
+  </div>
+
+  <!-- Modal: ตั้งค่าสีตารางและธีม (Table Color Customizer) -->
+  <div class="modal-backdrop" id="tableColorModal">
+    <div class="modal modal-lg">
+      <h3>
+        <span>🎨 ตั้งค่าสีตารางและธีม (Table Colors)</span>
+        <button type="button" class="popover-close" onclick="closeTableColorModal()">✕</button>
+      </h3>
+
+      <div class="modal-section-title">1. เลือกธีมสีตารางสำเร็จรูป (Quick Themes)</div>
+      <div class="theme-grid" id="themePresetGrid"></div>
+
+      <div class="modal-section-title">2. รูปแบบการลงสีแถวในตาราง (Row Coloring Mode)</div>
+      <div class="mode-radio-group" id="rowModeGroup"></div>
+
+      <div class="color-controls-grid" id="modeByTypeOptions"></div>
+
+      <div class="color-controls-grid" id="modeStripedOptions" style="display: none;">
+        <label class="color-field">
+          <span>สีแถวคี่ (แถวที่ 1, 3, 5...)</span>
+          <input type="color" id="tcOddRowBg" value="#ffffff" oninput="updateTableColorSetting('oddRowBg', this.value)">
+        </label>
+        <label class="color-field">
+          <span>สีแถวคู่ (แถวที่ 2, 4, 6...)</span>
+          <input type="color" id="tcEvenRowBg" value="#f1f5f9" oninput="updateTableColorSetting('evenRowBg', this.value)">
+        </label>
+      </div>
+
+      <div class="color-controls-grid" id="modeUniformOptions" style="display: none;">
+        <label class="color-field">
+          <span>สีพื้นหลังแถวทั้งหมด</span>
+          <input type="color" id="tcUniformRowBg" value="#ffffff" oninput="updateTableColorSetting('uniformRowBg', this.value)">
+        </label>
+      </div>
+
+      <div class="modal-section-title">3. ปรับแต่งสีส่วนประกอบตารางแบบละเอียด</div>
+      <div class="color-controls-grid">
+        <label class="color-field">
+          <span>พื้นหลังหัวตาราง</span>
+          <input type="color" id="tcHeaderBg" value="#1e293b" oninput="updateTableColorSetting('headerBg', this.value)">
+        </label>
+        <label class="color-field">
+          <span>ตัวอักษรหัวตาราง</span>
+          <input type="color" id="tcHeaderText" value="#ffffff" oninput="updateTableColorSetting('headerText', this.value)">
+        </label>
+        <label class="color-field">
+          <span>เส้นกรอบนอกตาราง</span>
+          <input type="color" id="tcOuterBorder" value="#94a3b8" oninput="updateTableColorSetting('outerBorderColor', this.value)">
+        </label>
+        <label class="color-field">
+          <span>เส้นแบ่งช่องในตาราง</span>
+          <input type="color" id="tcBorderColor" value="#cbd5e1" oninput="updateTableColorSetting('borderColor', this.value)">
+        </label>
+        <label class="color-field">
+          <span>สีตัวอักษรในตาราง</span>
+          <input type="color" id="tcBodyText" value="#1e293b" oninput="updateTableColorSetting('bodyText', this.value)">
+        </label>
+        <label class="color-field">
+          <span>ป้ายหัวข้อ (เฉดซ้าย)</span>
+          <input type="color" id="tcBannerStart" value="#0f172a" oninput="updateTableColorSetting('bannerBgStart', this.value)">
+        </label>
+        <label class="color-field">
+          <span>ป้ายหัวข้อ (เฉดขวา)</span>
+          <input type="color" id="tcBannerEnd" value="#1e3a8a" oninput="updateTableColorSetting('bannerBgEnd', this.value)">
+        </label>
+        <label class="color-field">
+          <span>ตัวอักษรป้ายหัวข้อ</span>
+          <input type="color" id="tcBannerText" value="#ffffff" oninput="updateTableColorSetting('bannerText', this.value)">
+        </label>
+        <label class="color-field">
+          <span>พื้นหลังกระดาน</span>
+          <input type="color" id="tcBoardBg" value="#ffffff" oninput="updateTableColorSetting('boardBg', this.value)">
+        </label>
+        <label class="color-field">
+          <span>กรอบวงกลมรูปโปรไฟล์</span>
+          <input type="color" id="tcAvatarBorder" value="#2563eb" oninput="updateTableColorSetting('avatarBorder', this.value)">
+        </label>
+        <label class="color-field">
+          <span>ป้ายสรุปยอดรวม</span>
+          <input type="color" id="tcSummaryBg" value="#0f172a" oninput="updateTableColorSetting('summaryLabelBg', this.value)">
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-outline" onclick="resetTableColors()">
+            ↺ คืนค่าธีมเริ่มต้น
+          </button>
+          <button type="button" class="btn btn-outline" onclick="clearAllCustomRowColors()">
+            🧹 ล้างสีพิเศษรายแถว
+          </button>
+        </div>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-green" onclick="closeTableColorModal()">
+            เสร็จสิ้น
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: แก้ไข / เพิ่มข้อมูลบุคลากรและรูปโปรไฟล์ -->
+  <div class="modal-backdrop" id="staffModal">
+    <div class="modal">
+      <h3 id="staffModalTitle">แก้ไขข้อมูลบุคลากรและรูปโปรไฟล์</h3>
+
+      <div class="preview-circle">
+        <img id="modalAvatarPreview" src="" alt="ตัวอย่างรูปโปรไฟล์">
+      </div>
+
+      <div class="form-group" style="text-align: center;">
+        <button type="button" class="btn btn-blue" onclick="document.getElementById('modalPhotoInput').click()">
+          📷 เลือกรูปโปรไฟล์ใหม่
+        </button>
+        <input
+          type="file"
+          id="modalPhotoInput"
+          accept="image/*"
+          style="display: none;"
+          onchange="handleModalPhoto(event)"
+        >
+      </div>
+
+      <div class="form-group">
+        <label for="modalStaffName">ชื่อเจ้าหน้าที่ (แสดงใต้รูปโปรไฟล์และในตาราง)</label>
+        <input
+          type="text"
+          id="modalStaffName"
+          class="form-control"
+          placeholder="ระบุชื่อเจ้าหน้าที่"
+        >
+      </div>
+
+      <div class="form-group">
+        <label for="modalStaffOrder">ตำแหน่งลำดับที่ (1 - <span id="maxOrderSpan">12</span>)</label>
+        <input
+          type="number"
+          id="modalStaffOrder"
+          class="form-control"
+          min="1"
+        >
+      </div>
+
+      <div class="form-group">
+        <label>ปรับตำแหน่งรูปในกรอบวงกลม (ซูม / ซ้าย-ขวา / ขึ้น-ลง)</label>
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; font-size: 12px;">
+          <div>
+            ซูม:
+            <input type="range" id="cropZoom" min="80" max="200" value="100" style="width: 100%;" oninput="updateCropPreview()">
+          </div>
+          <div>
+            ซ้าย-ขวา:
+            <input type="range" id="cropX" min="0" max="100" value="50" style="width: 100%;" oninput="updateCropPreview()">
+          </div>
+          <div>
+            ขึ้น-ลง:
+            <input type="range" id="cropY" min="0" max="100" value="50" style="width: 100%;" oninput="updateCropPreview()">
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-slate" onclick="closeStaffModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-green" onclick="saveStaffModal()">บันทึกการเปลี่ยนแปลง</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: จัดการประเภทงานและสีแถว -->
+  <div class="modal-backdrop" id="typeModal">
+    <div class="modal">
+      <h3>
+        <span>🏷️ จัดการประเภทงานและสีแถว</span>
+        <button type="button" class="popover-close" onclick="closeTypeModal()">✕</button>
+      </h3>
+
+      <div id="typeList" style="max-height: 240px; overflow-y: auto; margin-bottom: 12px;"></div>
+
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <input
+          type="text"
+          id="newTypeName"
+          class="form-control"
+          placeholder="ชื่อประเภทงานใหม่..."
+        >
+        <input
+          type="color"
+          id="newTypeColor"
+          value="#dbeafe"
+          style="width: 48px; height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; cursor: pointer; background: #fff;"
+        >
+        <button type="button" class="btn btn-blue" onclick="addJobType()">เพิ่ม</button>
+      </div>
+
+      <div class="modal-footer">
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-slate" onclick="closeTypeModal()">ปิด</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- พื้นที่แจ้งเตือน (Toast Notifications) -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Scripts -->
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

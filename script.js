@@ -1,0 +1,1111 @@
+/**
+ * ระบบจัดการตารางการทำงานบุคคล On Site & In Lab (TMS/TMC)
+ * รองรับการจัดการบุคลากร, ตารางงาน, การเปลี่ยนสีตาราง/แถว/ช่องข้อมูล และ Export PNG / PDF / JSON
+ */
+
+const STORAGE_KEY = "tms_tmc_schedule_v14";
+
+function cloneData(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+let state = {
+  title: "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
+  staff: cloneData(DEFAULT_STAFF),
+  rows: cloneData(DEFAULT_ROWS),
+  jobTypes: cloneData(DEFAULT_TYPES),
+  tableColors: cloneData(DEFAULT_TABLE_COLORS),
+  filter: "ALL"
+};
+
+let searchQuery = "";
+let editingStaffIndex = null;
+let tempAvatarData = "";
+let dragSrcIndex = null;
+
+// สถานะสำหรับตัวเลือกสีรายแถว/รายช่อง (Popover)
+let activePopoverRowId = null;
+let popoverTargetMode = "row"; // 'row' | 'cell'
+let selectedCellInfo = { rowId: null, colKey: "detail" };
+
+/* ==========================================================================
+   1. การโหลดและบันทึกข้อมูล (State Persistence)
+   ========================================================================== */
+function loadSavedState() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && Array.isArray(parsed.staff) && Array.isArray(parsed.rows)) {
+        state = {
+          title: parsed.title || "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
+          staff: parsed.staff,
+          rows: parsed.rows,
+          jobTypes: Array.isArray(parsed.jobTypes) && parsed.jobTypes.length > 0
+            ? parsed.jobTypes
+            : cloneData(DEFAULT_TYPES),
+          tableColors: {
+            ...cloneData(DEFAULT_TABLE_COLORS),
+            ...(parsed.tableColors || {})
+          },
+          filter: "ALL"
+        };
+      }
+    }
+  } catch (err) {
+    console.warn("ไม่สามารถโหลดข้อมูลจาก localStorage ได้:", err);
+  }
+}
+
+function autoSave() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.warn("Auto-save failed:", err);
+  }
+}
+
+function saveLocal(showNotification = true) {
+  const titleEl = document.getElementById("boardTitle");
+  if (titleEl) {
+    state.title = titleEl.innerText.trim() || state.title;
+  }
+  autoSave();
+  if (showNotification) {
+    showToast("💾 บันทึกข้อมูลตารางและตั้งค่าสีลงในเบราว์เซอร์เรียบร้อยแล้ว");
+  }
+}
+
+function resetAllData() {
+  if (!confirm("ต้องการคืนค่าข้อมูลตารางและสีทั้งหมดกลับเป็นค่าเริ่มต้นหรือไม่?")) {
+    return;
+  }
+  state = {
+    title: "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
+    staff: cloneData(DEFAULT_STAFF),
+    rows: cloneData(DEFAULT_ROWS),
+    jobTypes: cloneData(DEFAULT_TYPES),
+    tableColors: cloneData(DEFAULT_TABLE_COLORS),
+    filter: "ALL"
+  };
+  searchQuery = "";
+  const searchInput = document.getElementById("searchInput");
+  if (searchInput) searchInput.value = "";
+  autoSave();
+  renderAll();
+  showToast("↺ คืนค่าข้อมูลและสีเริ่มต้นเรียบร้อยแล้ว");
+}
+
+function showToast(message) {
+  const container = document.getElementById("toastContainer");
+  if (!container) return;
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, 2800);
+}
+
+/* ==========================================================================
+   2. การจัดการสีตารางและธีม (Table Color & Theme System)
+   ========================================================================== */
+function applyTableColorsToDOM() {
+  const tc = state.tableColors || DEFAULT_TABLE_COLORS;
+  const root = document.documentElement;
+  const board = document.getElementById("capture-board");
+
+  const cssVars = {
+    "--table-header-bg": tc.headerBg,
+    "--table-header-text": tc.headerText,
+    "--table-border-color": tc.borderColor,
+    "--table-outer-border": tc.outerBorderColor,
+    "--table-body-text": tc.bodyText,
+    "--banner-bg-start": tc.bannerBgStart,
+    "--banner-bg-end": tc.bannerBgEnd,
+    "--banner-text": tc.bannerText,
+    "--board-bg": tc.boardBg,
+    "--avatar-border": tc.avatarBorder,
+    "--summary-label-bg": tc.summaryLabelBg
+  };
+
+  Object.entries(cssVars).forEach(([key, val]) => {
+    root.style.setProperty(key, val);
+    if (board) board.style.setProperty(key, val);
+  });
+}
+
+function getTypeColor(typeName) {
+  const found = state.jobTypes.find((t) => t.name === typeName);
+  return found ? found.color : "#ffffff";
+}
+
+function getRowBackgroundColor(row, rowIndex) {
+  if (row.customColor) {
+    return row.customColor;
+  }
+  const tc = state.tableColors || DEFAULT_TABLE_COLORS;
+  if (tc.rowColorMode === "striped") {
+    return rowIndex % 2 === 0 ? tc.oddRowBg : tc.evenRowBg;
+  }
+  if (tc.rowColorMode === "uniform") {
+    return tc.uniformRowBg;
+  }
+  return getTypeColor(row.type);
+}
+
+function openTableColorModal() {
+  renderTableColorModalControls();
+  document.getElementById("tableColorModal").classList.add("open");
+}
+
+function closeTableColorModal() {
+  document.getElementById("tableColorModal").classList.remove("open");
+}
+
+function renderTableColorModalControls() {
+  const tc = state.tableColors;
+
+  // 1. Render Theme Presets
+  const presetGrid = document.getElementById("themePresetGrid");
+  presetGrid.innerHTML = TABLE_THEME_PRESETS.map((preset) => {
+    const isActive = tc.themeId === preset.id;
+    return `
+      <button type="button" class="theme-card ${isActive ? "active" : ""}" onclick="selectTableThemePreset('${preset.id}')">
+        <div class="theme-preview-bar" style="background:${preset.headerBg}; color:${preset.headerText}; border:1px solid ${preset.outerBorderColor};">
+          <span>หัวตาราง</span>
+          <span style="width:10px; height:10px; border-radius:50%; background:${preset.avatarBorder}; display:inline-block;"></span>
+        </div>
+        <div class="theme-card-label">${preset.name}</div>
+      </button>
+    `;
+  }).join("");
+
+  // 2. Sync Color Inputs
+  const fieldMap = {
+    tcHeaderBg: tc.headerBg,
+    tcHeaderText: tc.headerText,
+    tcOuterBorder: tc.outerBorderColor,
+    tcBorderColor: tc.borderColor,
+    tcBodyText: tc.bodyText,
+    tcBannerStart: tc.bannerBgStart,
+    tcBannerEnd: tc.bannerBgEnd,
+    tcBannerText: tc.bannerText,
+    tcBoardBg: tc.boardBg,
+    tcAvatarBorder: tc.avatarBorder,
+    tcSummaryBg: tc.summaryLabelBg,
+    tcOddRowBg: tc.oddRowBg,
+    tcEvenRowBg: tc.evenRowBg,
+    tcUniformRowBg: tc.uniformRowBg
+  };
+
+  Object.entries(fieldMap).forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (el && val) el.value = val;
+  });
+
+  // 3. Row Mode Pills & Sub-options
+  const modes = [
+    { id: "byType", label: "🏷️ แยกสีตามประเภทงาน" },
+    { id: "striped", label: "🦓 สลับสีแถวคู่-คี่" },
+    { id: "uniform", label: "⬜ สีพื้นหลังเดียว" }
+  ];
+  document.getElementById("rowModeGroup").innerHTML = modes.map((m) => `
+    <button type="button" class="mode-pill ${tc.rowColorMode === m.id ? "active" : ""}" onclick="setRowColorMode('${m.id}')">
+      ${m.label}
+    </button>
+  `).join("");
+
+  document.getElementById("modeByTypeOptions").style.display = tc.rowColorMode === "byType" ? "grid" : "none";
+  document.getElementById("modeStripedOptions").style.display = tc.rowColorMode === "striped" ? "grid" : "none";
+  document.getElementById("modeUniformOptions").style.display = tc.rowColorMode === "uniform" ? "grid" : "none";
+
+  // Render Job Type quick color pickers inside Table Color Modal
+  document.getElementById("modeByTypeOptions").innerHTML = state.jobTypes.map((t, idx) => `
+    <label class="color-field">
+      <span>${escapeHtml(t.name)}</span>
+      <input type="color" value="${t.color}" oninput="changeTypeColorLive(${idx}, this.value)">
+    </label>
+  `).join("");
+}
+
+function selectTableThemePreset(presetId) {
+  const preset = TABLE_THEME_PRESETS.find((p) => p.id === presetId);
+  if (!preset) return;
+  state.tableColors = {
+    ...state.tableColors,
+    themeId: preset.id,
+    headerBg: preset.headerBg,
+    headerText: preset.headerText,
+    borderColor: preset.borderColor,
+    outerBorderColor: preset.outerBorderColor,
+    bodyText: preset.bodyText,
+    bannerBgStart: preset.bannerBgStart,
+    bannerBgEnd: preset.bannerBgEnd,
+    bannerText: preset.bannerText,
+    boardBg: preset.boardBg,
+    avatarBorder: preset.avatarBorder,
+    summaryLabelBg: preset.summaryLabelBg
+  };
+  applyTableColorsToDOM();
+  renderTableColorModalControls();
+  renderTable();
+  autoSave();
+}
+
+function updateTableColorSetting(key, value) {
+  state.tableColors[key] = value;
+  state.tableColors.themeId = "custom";
+  applyTableColorsToDOM();
+  renderTable();
+  autoSave();
+}
+
+function setRowColorMode(mode) {
+  state.tableColors.rowColorMode = mode;
+  renderTableColorModalControls();
+  renderTable();
+  autoSave();
+}
+
+function changeTypeColorLive(idx, color) {
+  if (!state.jobTypes[idx]) return;
+  state.jobTypes[idx].color = color;
+  renderFilterBar();
+  renderTable();
+  renderSummary();
+  autoSave();
+}
+
+function resetTableColors() {
+  state.tableColors = cloneData(DEFAULT_TABLE_COLORS);
+  applyTableColorsToDOM();
+  renderTableColorModalControls();
+  renderTable();
+  autoSave();
+  showToast("↺ คืนค่าธีมสีตารางมาตรฐานแล้ว");
+}
+
+function clearAllCustomRowColors() {
+  state.rows.forEach((r) => {
+    delete r.customColor;
+    delete r.cellColors;
+  });
+  renderTable();
+  autoSave();
+  showToast("ล้างสีพิเศษรายแถวและรายช่องทั้งหมดแล้ว");
+}
+
+/* ==========================================================================
+   3. ตัวเลือกสีรายแถวและรายช่อง (Row & Cell Color Popover)
+   ========================================================================== */
+function handleCellClick(rowId, colKey) {
+  selectedCellInfo = { rowId, colKey };
+}
+
+function openRowColorPopover(event, rowId) {
+  event.stopPropagation();
+  activePopoverRowId = rowId;
+  const popover = document.getElementById("rowColorPopover");
+  const row = state.rows.find((r) => r.id === rowId);
+  if (!row) return;
+
+  // ถ้าผู้ใช้เพิ่งคลิกช่องในแถวนี้ ให้ซิงค์คอลัมน์ในตัวเลือก
+  const colSelect = document.getElementById("popoverCellCol");
+  if (selectedCellInfo.rowId === rowId && selectedCellInfo.colKey) {
+    colSelect.value = selectedCellInfo.colKey;
+  }
+
+  renderPopoverControls();
+  popover.classList.add("open");
+
+  // คำนวณตำแหน่งแสดง Popover ไม่ให้ล้นหน้าจอ
+  const btnRect = event.currentTarget.getBoundingClientRect();
+  const popWidth = 270;
+  const popHeight = 290;
+
+  let left = btnRect.left - popWidth + btnRect.width;
+  let top = btnRect.bottom + 6;
+
+  if (left < 12) left = 12;
+  if (left + popWidth > window.innerWidth - 12) {
+    left = window.innerWidth - popWidth - 12;
+  }
+  if (top + popHeight > window.innerHeight - 12) {
+    top = Math.max(12, btnRect.top - popHeight - 6);
+  }
+
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+}
+
+function closeRowColorPopover() {
+  const popover = document.getElementById("rowColorPopover");
+  if (popover) popover.classList.remove("open");
+  activePopoverRowId = null;
+}
+
+function setPopoverTargetMode(mode) {
+  popoverTargetMode = mode;
+  renderPopoverControls();
+}
+
+function renderPopoverControls() {
+  const row = state.rows.find((r) => r.id === activePopoverRowId);
+  if (!row) return;
+
+  document.getElementById("tabTargetRow").classList.toggle("active", popoverTargetMode === "row");
+  document.getElementById("tabTargetCell").classList.toggle("active", popoverTargetMode === "cell");
+  document.getElementById("cellColSelectorWrap").classList.toggle("visible", popoverTargetMode === "cell");
+
+  const colKey = document.getElementById("popoverCellCol").value;
+  let currentColor = "#ffffff";
+  if (popoverTargetMode === "row") {
+    currentColor = row.customColor || getRowBackgroundColor(row, 0);
+  } else {
+    currentColor = (row.cellColors && row.cellColors[colKey]) || row.customColor || getRowBackgroundColor(row, 0);
+  }
+
+  const colorInput = document.getElementById("popoverCustomColor");
+  if (colorInput && /^#[0-9a-fA-F]{6}$/.test(currentColor)) {
+    colorInput.value = currentColor;
+  }
+
+  const swatchContainer = document.getElementById("popoverSwatches");
+  swatchContainer.innerHTML = QUICK_COLOR_SWATCHES.map((hex) => `
+    <button
+      type="button"
+      class="color-swatch"
+      style="background:${hex};"
+      title="${hex}"
+      onclick="applyPopoverColor('${hex}')"
+    ></button>
+  `).join("");
+}
+
+function applyPopoverColor(colorHex) {
+  const row = state.rows.find((r) => r.id === activePopoverRowId);
+  if (!row) return;
+
+  if (popoverTargetMode === "row") {
+    row.customColor = colorHex;
+  } else {
+    const colKey = document.getElementById("popoverCellCol").value;
+    if (!row.cellColors) row.cellColors = {};
+    row.cellColors[colKey] = colorHex;
+  }
+
+  const colorInput = document.getElementById("popoverCustomColor");
+  if (colorInput) colorInput.value = colorHex;
+
+  renderTable();
+  autoSave();
+}
+
+function clearRowOrCellColor() {
+  const row = state.rows.find((r) => r.id === activePopoverRowId);
+  if (!row) return;
+
+  if (popoverTargetMode === "row") {
+    delete row.customColor;
+    delete row.cellColors;
+  } else {
+    const colKey = document.getElementById("popoverCellCol").value;
+    if (row.cellColors) {
+      delete row.cellColors[colKey];
+      if (Object.keys(row.cellColors).length === 0) {
+        delete row.cellColors;
+      }
+    }
+  }
+
+  renderTable();
+  autoSave();
+}
+
+// ปิด Popover เมื่อคลิกพื้นที่ว่างข้างนอก
+document.addEventListener("click", (e) => {
+  const popover = document.getElementById("rowColorPopover");
+  if (!popover || !popover.classList.contains("open")) return;
+  if (!popover.contains(e.target) && !e.target.closest(".row-btn-color")) {
+    closeRowColorPopover();
+  }
+});
+
+/* ==========================================================================
+   4. การแสดงผลหน้าเว็บทั้งหมด (Rendering)
+   ========================================================================== */
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderAll() {
+  applyTableColorsToDOM();
+  const boardTitle = document.getElementById("boardTitle");
+  if (boardTitle) {
+    boardTitle.innerText = state.title;
+  }
+  renderFilterBar();
+  renderStaffStrip();
+  renderTable();
+  renderSummary();
+}
+
+function updateBoardTitle(newTitle) {
+  const cleaned = newTitle.trim();
+  if (cleaned) {
+    state.title = cleaned;
+    autoSave();
+  }
+}
+
+function renderFilterBar() {
+  const bar = document.getElementById("filterBar");
+  let html = `
+    <button class="filter-chip ${state.filter === "ALL" ? "active" : ""}" onclick="setFilter('ALL')">
+      ทั้งหมด (${state.rows.length})
+    </button>
+  `;
+  state.jobTypes.forEach((t) => {
+    const count = state.rows.filter((r) => r.type === t.name).length;
+    const safeName = escapeHtml(t.name);
+    const jsName = t.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    html += `
+      <button class="filter-chip ${state.filter === t.name ? "active" : ""}" onclick="setFilter('${jsName}')">
+        <span class="chip-dot" style="background:${t.color};"></span>
+        ${safeName} (${count})
+      </button>
+    `;
+  });
+  bar.innerHTML = html;
+}
+
+function setFilter(filterValue) {
+  state.filter = filterValue;
+  renderAll();
+}
+
+function handleSearch(query) {
+  searchQuery = query.trim().toLowerCase();
+  renderTable();
+}
+
+function applyDateToAllRows() {
+  const input = document.getElementById("batchDateInput");
+  const newDate = input ? input.value.trim() : "";
+  if (!newDate) {
+    showToast("⚠️ กรุณาระบุวันที่ที่ต้องการตั้งค่าให้ทุกแถวก่อน");
+    if (input) input.focus();
+    return;
+  }
+  state.rows.forEach((r) => {
+    r.date = newDate;
+  });
+  renderTable();
+  autoSave();
+  showToast(`📅 อัปเดตวันที่ทุกแถวเป็น "${newDate}" เรียบร้อยแล้ว`);
+}
+
+function renderStaffStrip() {
+  const strip = document.getElementById("staffStrip");
+  strip.innerHTML = state.staff.map((s, idx) => `
+    <div
+      class="staff-card"
+      draggable="true"
+      ondragstart="handleDragStart(event, ${idx})"
+      ondragover="handleDragOver(event)"
+      ondragleave="handleDragLeave(event)"
+      ondrop="handleDrop(event, ${idx})"
+      ondragend="handleDragEnd(event)"
+    >
+      <div class="card-controls">
+        <div>
+          ${idx > 0 ? `<button class="mini-btn mini-move" title="เลื่อนซ้าย" onclick="moveStaff(${idx}, -1)">◀</button>` : ""}
+          ${idx < state.staff.length - 1 ? `<button class="mini-btn mini-move" title="เลื่อนขวา" onclick="moveStaff(${idx}, 1)">▶</button>` : ""}
+        </div>
+        <div>
+          <button class="mini-btn mini-edit" title="แก้ไขรูปและชื่อ" onclick="openStaffModal(${idx})">✎</button>
+          <button class="mini-btn mini-del" title="ลบบุคลากร" onclick="deleteStaff(${idx})">✕</button>
+        </div>
+      </div>
+      <div class="avatar-wrap" onclick="openStaffModal(${idx})" title="คลิกเพื่อเปลี่ยนรูป ชื่อ หรือลำดับ">
+        <img
+          src="${s.avatar}"
+          style="transform: scale(${(s.zoom || 100) / 100}); object-position: ${s.posX ?? 50}% ${s.posY ?? 50}%;"
+          alt="${escapeHtml(s.name)}"
+        >
+      </div>
+      <div class="staff-name-only">${escapeHtml(s.name)}</div>
+    </div>
+  `).join("");
+}
+
+function handleDragStart(e, idx) {
+  dragSrcIndex = idx;
+  e.currentTarget.classList.add("dragging");
+}
+
+function handleDragOver(e) {
+  e.preventDefault();
+  e.currentTarget.classList.add("drag-over");
+}
+
+function handleDragLeave(e) {
+  e.currentTarget.classList.remove("drag-over");
+}
+
+function handleDragEnd(e) {
+  e.currentTarget.classList.remove("dragging");
+}
+
+function handleDrop(e, targetIdx) {
+  e.preventDefault();
+  e.currentTarget.classList.remove("drag-over");
+  if (dragSrcIndex !== null && dragSrcIndex !== targetIdx) {
+    const moved = state.staff.splice(dragSrcIndex, 1)[0];
+    state.staff.splice(targetIdx, 0, moved);
+    syncRowOrderWithStaff();
+    autoSave();
+    renderAll();
+  }
+  dragSrcIndex = null;
+}
+
+function moveStaff(idx, dir) {
+  const newIdx = idx + dir;
+  if (newIdx < 0 || newIdx >= state.staff.length) return;
+  const item = state.staff.splice(idx, 1)[0];
+  state.staff.splice(newIdx, 0, item);
+  syncRowOrderWithStaff();
+  autoSave();
+  renderAll();
+}
+
+function syncRowOrderWithStaff() {
+  const orderMap = new Map();
+  state.staff.forEach((s, i) => orderMap.set(s.id, i));
+  state.rows.sort((a, b) => {
+    const oa = orderMap.has(a.staffId) ? orderMap.get(a.staffId) : 999;
+    const ob = orderMap.has(b.staffId) ? orderMap.get(b.staffId) : 999;
+    return oa - ob;
+  });
+}
+
+function renderTable() {
+  const tbody = document.getElementById("scheduleBody");
+  const filtered = state.rows.filter((row) => {
+    if (state.filter !== "ALL" && row.type !== state.filter) {
+      return false;
+    }
+    if (searchQuery) {
+      const staffObj = state.staff.find((s) => s.id === row.staffId);
+      const staffName = staffObj ? staffObj.name : "";
+      const haystack = `${staffName} ${row.date} ${row.company} ${row.district} ${row.detail} ${row.type}`.toLowerCase();
+      return haystack.includes(searchQuery);
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="9" class="td-center" style="padding:24px; color:#64748b; background:#ffffff;">
+          ไม่พบรายการตารางงานที่ตรงกับเงื่อนไข
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((row, idx) => {
+    const staffIdx = state.staff.findIndex((s) => s.id === row.staffId);
+    const staffObj = staffIdx >= 0
+      ? state.staff[staffIdx]
+      : (state.staff[0] || { id: 0, name: "ไม่ระบุ", avatar: "", zoom: 100, posX: 50, posY: 50 });
+
+    const bg = getRowBackgroundColor(row, idx);
+    const cc = row.cellColors || {};
+    const hasCustomColor = Boolean(row.customColor || (row.cellColors && Object.keys(row.cellColors).length > 0));
+
+    const staffOptionsHtml = state.staff.map((s) => `
+      <option value="${s.id}" ${s.id === staffObj.id ? "selected" : ""}>${escapeHtml(s.name)}</option>
+    `).join("");
+
+    const typeOptionsHtml = state.jobTypes.map((t) => `
+      <option value="${escapeHtml(t.name)}" ${t.name === row.type ? "selected" : ""}>${escapeHtml(t.name)}</option>
+    `).join("");
+
+    const cellStyle = (colKey) => (cc[colKey] ? `style="background-color:${cc[colKey]};"` : "");
+
+    return `
+      <tr style="background-color:${bg};">
+        <td class="td-center td-bold">${idx + 1}</td>
+        <td class="td-center">
+          <div class="row-avatar" onclick="openStaffModal(${staffIdx >= 0 ? staffIdx : 0})" title="คลิกเพื่อแก้ไขข้อมูลบุคลากร">
+            <img
+              src="${staffObj.avatar}"
+              style="transform: scale(${(staffObj.zoom || 100) / 100}); object-position: ${staffObj.posX ?? 50}% ${staffObj.posY ?? 50}%;"
+              alt="${escapeHtml(staffObj.name)}"
+            >
+          </div>
+        </td>
+        <td class="td-bold" ${cellStyle("staff")} onclick="handleCellClick(${row.id}, 'staff')">
+          <select class="staff-select" onchange="updateRowStaff(${row.id}, this.value)" title="เลือกเจ้าหน้าที่รับผิดชอบงาน">
+            ${staffOptionsHtml}
+          </select>
+          <span class="staff-name-export">${escapeHtml(staffObj.name)}</span>
+        </td>
+        <td class="td-center" ${cellStyle("date")} onclick="handleCellClick(${row.id}, 'date')">
+          <div class="editable-cell" contenteditable="true" onfocus="handleCellClick(${row.id}, 'date')" onblur="updateRowField(${row.id}, 'date', this.innerText)">${escapeHtml(row.date)}</div>
+        </td>
+        <td ${cellStyle("company")} onclick="handleCellClick(${row.id}, 'company')">
+          <div class="editable-cell" contenteditable="true" onfocus="handleCellClick(${row.id}, 'company')" onblur="updateRowField(${row.id}, 'company', this.innerText)">${escapeHtml(row.company)}</div>
+        </td>
+        <td class="td-center" ${cellStyle("district")} onclick="handleCellClick(${row.id}, 'district')">
+          <div class="editable-cell" contenteditable="true" onfocus="handleCellClick(${row.id}, 'district')" onblur="updateRowField(${row.id}, 'district', this.innerText)">${escapeHtml(row.district)}</div>
+        </td>
+        <td ${cellStyle("detail")} onclick="handleCellClick(${row.id}, 'detail')">
+          <div class="editable-cell" contenteditable="true" onfocus="handleCellClick(${row.id}, 'detail')" onblur="updateRowField(${row.id}, 'detail', this.innerText)">${escapeHtml(row.detail)}</div>
+        </td>
+        <td class="td-center" ${cellStyle("type")} onclick="handleCellClick(${row.id}, 'type')">
+          <select class="type-select" onchange="updateRowType(${row.id}, this.value)">
+            ${typeOptionsHtml}
+          </select>
+          <span class="type-badge-export">${escapeHtml(row.type)}</span>
+        </td>
+        <td class="td-center no-export">
+          <div class="row-actions">
+            <button
+              type="button"
+              class="row-btn row-btn-color ${hasCustomColor ? "has-custom" : ""}"
+              onclick="openRowColorPopover(event, ${row.id})"
+              title="เปลี่ยนสีแถว / ช่องข้อมูล"
+            >🎨</button>
+            <button
+              type="button"
+              class="row-btn row-btn-dup"
+              onclick="duplicateRow(${row.id})"
+              title="คัดลอกแถวงานนี้"
+            >⧉</button>
+            <button
+              type="button"
+              class="row-btn row-btn-move"
+              onclick="moveRow(${row.id}, -1)"
+              title="เลื่อนแถวขึ้น"
+            >▲</button>
+            <button
+              type="button"
+              class="row-btn row-btn-move"
+              onclick="moveRow(${row.id}, 1)"
+              title="เลื่อนแถวลง"
+            >▼</button>
+            <button
+              type="button"
+              class="row-btn row-btn-del"
+              onclick="deleteRow(${row.id})"
+              title="ลบแถวงาน"
+            >✕</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function updateRowStaff(rowId, staffIdStr) {
+  const row = state.rows.find((r) => r.id === rowId);
+  const staffId = Number(staffIdStr);
+  if (row && !Number.isNaN(staffId)) {
+    row.staffId = staffId;
+    autoSave();
+    renderTable();
+  }
+}
+
+function updateRowField(rowId, field, val) {
+  const row = state.rows.find((r) => r.id === rowId);
+  if (row) {
+    row[field] = val.trim();
+    autoSave();
+  }
+}
+
+function updateRowType(rowId, val) {
+  const row = state.rows.find((r) => r.id === rowId);
+  if (row) {
+    row.type = val;
+    autoSave();
+    renderAll();
+  }
+}
+
+function moveRow(rowId, dir) {
+  const idx = state.rows.findIndex((r) => r.id === rowId);
+  const newIdx = idx + dir;
+  if (idx < 0 || newIdx < 0 || newIdx >= state.rows.length) return;
+  const item = state.rows.splice(idx, 1)[0];
+  state.rows.splice(newIdx, 0, item);
+  autoSave();
+  renderAll();
+}
+
+function duplicateRow(rowId) {
+  const idx = state.rows.findIndex((r) => r.id === rowId);
+  if (idx < 0) return;
+  const source = state.rows[idx];
+  const copy = cloneData(source);
+  copy.id = Date.now() + Math.floor(Math.random() * 1000);
+  state.rows.splice(idx + 1, 0, copy);
+  autoSave();
+  renderAll();
+  showToast("⧉ คัดลอกแถวงานเรียบร้อยแล้ว");
+}
+
+function deleteRow(rowId) {
+  state.rows = state.rows.filter((r) => r.id !== rowId);
+  autoSave();
+  renderAll();
+}
+
+function addRow() {
+  const defaultStaff = state.staff[0] || { id: 1 };
+  const sampleDate = state.rows.length > 0 ? state.rows[state.rows.length - 1].date : "30 Nov 26";
+  const chosenType = state.filter !== "ALL"
+    ? state.filter
+    : (state.jobTypes[0] ? state.jobTypes[0].name : "In Lab");
+
+  state.rows.push({
+    id: Date.now(),
+    staffId: defaultStaff.id,
+    date: sampleDate,
+    company: "TMC",
+    district: "-",
+    detail: "รายละเอียดงาน...",
+    type: chosenType
+  });
+  autoSave();
+  renderAll();
+  showToast("➕ เพิ่มแถวงานใหม่เรียบร้อยแล้ว");
+}
+
+function renderSummary() {
+  const container = document.getElementById("summaryCards");
+  let cardsHtml = state.jobTypes.map((t) => {
+    const count = state.rows.filter((r) => r.type === t.name).length;
+    return `
+      <div class="sum-card" style="background:${t.color};">
+        <div class="sum-card-title">${escapeHtml(t.name)}</div>
+        <div class="sum-card-val">${count} รายการ</div>
+      </div>
+    `;
+  }).join("");
+
+  cardsHtml += `
+    <div class="sum-card" style="background:#f1f5f9;">
+      <div class="sum-card-title">จำนวนบุคลากรทั้งหมด</div>
+      <div class="sum-card-val">${state.staff.length} คน</div>
+    </div>
+  `;
+  container.innerHTML = cardsHtml;
+}
+
+/* ==========================================================================
+   5. การจัดการข้อมูลบุคลากร (Staff Modal)
+   ========================================================================== */
+function openStaffModal(idx) {
+  editingStaffIndex = idx;
+  const modal = document.getElementById("staffModal");
+  const title = document.getElementById("staffModalTitle");
+  const nameInput = document.getElementById("modalStaffName");
+  const orderInput = document.getElementById("modalStaffOrder");
+  const maxSpan = document.getElementById("maxOrderSpan");
+  const zInput = document.getElementById("cropZoom");
+  const xInput = document.getElementById("cropX");
+  const yInput = document.getElementById("cropY");
+
+  if (idx !== null && state.staff[idx]) {
+    const s = state.staff[idx];
+    title.innerText = "แก้ไขรูปโปรไฟล์ ชื่อ และลำดับบุคลากร";
+    nameInput.value = s.name;
+    orderInput.value = idx + 1;
+    orderInput.max = state.staff.length;
+    maxSpan.innerText = state.staff.length;
+    tempAvatarData = s.avatar;
+    zInput.value = s.zoom || 100;
+    xInput.value = s.posX ?? 50;
+    yInput.value = s.posY ?? 50;
+  } else {
+    title.innerText = "เพิ่มบุคลากรใหม่";
+    nameInput.value = "";
+    orderInput.value = state.staff.length + 1;
+    orderInput.max = state.staff.length + 1;
+    maxSpan.innerText = state.staff.length + 1;
+    tempAvatarData = state.staff[0] ? state.staff[0].avatar : "";
+    zInput.value = 100;
+    xInput.value = 50;
+    yInput.value = 50;
+  }
+
+  updateCropPreview();
+  modal.classList.add("open");
+}
+
+function closeStaffModal() {
+  document.getElementById("staffModal").classList.remove("open");
+}
+
+function handleModalPhoto(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (ev) {
+    tempAvatarData = ev.target.result;
+    updateCropPreview();
+  };
+  reader.readAsDataURL(file);
+  e.target.value = "";
+}
+
+function updateCropPreview() {
+  const img = document.getElementById("modalAvatarPreview");
+  const z = document.getElementById("cropZoom").value;
+  const x = document.getElementById("cropX").value;
+  const y = document.getElementById("cropY").value;
+  img.src = tempAvatarData;
+  img.style.transform = `scale(${z / 100})`;
+  img.style.objectPosition = `${x}% ${y}%`;
+}
+
+function saveStaffModal() {
+  const name = document.getElementById("modalStaffName").value.trim() || "เจ้าหน้าที่ใหม่";
+  const targetOrder = parseInt(document.getElementById("modalStaffOrder").value, 10) || 1;
+  const zoom = parseInt(document.getElementById("cropZoom").value, 10) || 100;
+  const posX = parseInt(document.getElementById("cropX").value, 10);
+  const posY = parseInt(document.getElementById("cropY").value, 10);
+
+  const safeX = Number.isNaN(posX) ? 50 : posX;
+  const safeY = Number.isNaN(posY) ? 50 : posY;
+
+  if (editingStaffIndex !== null && state.staff[editingStaffIndex]) {
+    const s = state.staff.splice(editingStaffIndex, 1)[0];
+    s.name = name;
+    s.avatar = tempAvatarData;
+    s.zoom = zoom;
+    s.posX = safeX;
+    s.posY = safeY;
+    const insertIdx = Math.max(0, Math.min(state.staff.length, targetOrder - 1));
+    state.staff.splice(insertIdx, 0, s);
+    syncRowOrderWithStaff();
+  } else {
+    const newId = Date.now();
+    const newStaff = {
+      id: newId,
+      name,
+      avatar: tempAvatarData,
+      zoom,
+      posX: safeX,
+      posY: safeY
+    };
+    const insertIdx = Math.max(0, Math.min(state.staff.length, targetOrder - 1));
+    const defaultDate = state.rows.length > 0 ? state.rows[0].date : "30 Nov 26";
+    state.staff.splice(insertIdx, 0, newStaff);
+    state.rows.splice(insertIdx, 0, {
+      id: newId + 1,
+      staffId: newId,
+      date: defaultDate,
+      company: "TMC",
+      district: "-",
+      detail: "CAL, ออก Cert., ทำ CP",
+      type: state.jobTypes[0] ? state.jobTypes[0].name : "In Lab"
+    });
+    syncRowOrderWithStaff();
+  }
+
+  closeStaffModal();
+  autoSave();
+  renderAll();
+  showToast("👤 บันทึกข้อมูลบุคลากรเรียบร้อยแล้ว");
+}
+
+function deleteStaff(idx) {
+  const target = state.staff[idx];
+  if (!target) return;
+  if (!confirm(`ต้องการลบ "${target.name}" และรายการงานของบุคลากรนี้ออกจากตารางหรือไม่?`)) {
+    return;
+  }
+  const removed = state.staff.splice(idx, 1)[0];
+  state.rows = state.rows.filter((r) => r.staffId !== removed.id);
+  autoSave();
+  renderAll();
+}
+
+/* ==========================================================================
+   6. การจัดการประเภทงาน (Job Types Modal)
+   ========================================================================== */
+function openTypeModal() {
+  renderTypeList();
+  document.getElementById("typeModal").classList.add("open");
+}
+
+function closeTypeModal() {
+  document.getElementById("typeModal").classList.remove("open");
+}
+
+function renderTypeList() {
+  const list = document.getElementById("typeList");
+  list.innerHTML = state.jobTypes.map((t, i) => `
+    <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:${t.color}; border-radius:8px; margin-bottom:6px; border:1px solid rgba(0,0,0,0.12);">
+      <span style="font-weight:700; color:#0f172a;">${escapeHtml(t.name)}</span>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <input
+          type="color"
+          value="${t.color}"
+          onchange="changeTypeColor(${i}, this.value)"
+          style="width:32px; height:26px; border:1px solid rgba(0,0,0,0.2); border-radius:4px; cursor:pointer; background:#fff;"
+          title="เปลี่ยนสีประเภทงาน"
+        >
+        ${state.jobTypes.length > 1 ? `<button class="btn btn-red" style="padding:3px 8px; font-size:11px;" onclick="deleteJobType(${i})">ลบ</button>` : ""}
+      </div>
+    </div>
+  `).join("");
+}
+
+function addJobType() {
+  const nameInput = document.getElementById("newTypeName");
+  const colorInput = document.getElementById("newTypeColor");
+  const name = nameInput.value.trim();
+  const color = colorInput.value;
+  if (!name) return;
+
+  if (state.jobTypes.some((t) => t.name === name)) {
+    showToast("⚠️ มีชื่อประเภทงานนี้อยู่แล้ว");
+    return;
+  }
+
+  state.jobTypes.push({ name, color });
+  nameInput.value = "";
+  autoSave();
+  renderTypeList();
+  renderAll();
+}
+
+function changeTypeColor(idx, color) {
+  if (!state.jobTypes[idx]) return;
+  state.jobTypes[idx].color = color;
+  autoSave();
+  renderTypeList();
+  renderAll();
+}
+
+function deleteJobType(idx) {
+  if (state.jobTypes.length <= 1) return;
+  state.jobTypes.splice(idx, 1);
+  if (state.filter !== "ALL" && !state.jobTypes.some((t) => t.name === state.filter)) {
+    state.filter = "ALL";
+  }
+  autoSave();
+  renderTypeList();
+  renderAll();
+}
+
+/* ==========================================================================
+   7. การนำเข้าและส่งออกข้อมูล (JSON & PNG Export)
+   ========================================================================== */
+function exportJSON() {
+  const titleEl = document.getElementById("boardTitle");
+  if (titleEl) state.title = titleEl.innerText.trim() || state.title;
+
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "Service_Schedule_Backup.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast("📤 ส่งออกไฟล์ JSON สำเร็จ");
+}
+
+function importJSON(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (ev) {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      if (parsed && Array.isArray(parsed.staff) && Array.isArray(parsed.rows)) {
+        state = {
+          title: parsed.title || "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
+          staff: parsed.staff,
+          rows: parsed.rows,
+          jobTypes: Array.isArray(parsed.jobTypes) && parsed.jobTypes.length > 0
+            ? parsed.jobTypes
+            : cloneData(DEFAULT_TYPES),
+          tableColors: {
+            ...cloneData(DEFAULT_TABLE_COLORS),
+            ...(parsed.tableColors || {})
+          },
+          filter: "ALL"
+        };
+        autoSave();
+        renderAll();
+        showToast("📥 นำเข้าข้อมูลตารางสำเร็จ");
+      } else {
+        alert("รูปแบบไฟล์ JSON ไม่ถูกต้อง");
+      }
+    } catch (err) {
+      alert("ไม่สามารถอ่านไฟล์ JSON ได้");
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+}
+
+function exportImage() {
+  closeRowColorPopover();
+  const board = document.getElementById("capture-board");
+  const bgColor = (state.tableColors && state.tableColors.boardBg) || "#ffffff";
+  board.classList.add("exporting");
+
+  const runCapture = () => {
+    html2canvas(board, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: bgColor
+    })
+      .then((canvas) => {
+        board.classList.remove("exporting");
+        const link = document.createElement("a");
+        link.download = "Service_Schedule_TMS_TMC.png";
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+        showToast("🖼️ บันทึกรูปภาพตาราง (PNG) เรียบร้อยแล้ว");
+      })
+      .catch(() => {
+        board.classList.remove("exporting");
+        alert("ไม่สามารถสร้างรูปภาพได้ กรุณากดปุ่ม พิมพ์ / PDF แทน");
+      });
+  };
+
+  if (typeof html2canvas !== "undefined") {
+    runCapture();
+  } else {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+    s.onload = runCapture;
+    s.onerror = () => {
+      board.classList.remove("exporting");
+      alert("ไม่พบการเชื่อมต่ออินเทอร์เน็ตสำหรับโหลดตัวจับภาพ กรุณาใช้ปุ่ม พิมพ์ / PDF แทนครับ");
+    };
+    document.body.appendChild(s);
+  }
+}
+
+/* ==========================================================================
+   8. เริ่มต้นการทำงาน (Initialize)
+   ========================================================================== */
+loadSavedState();
+renderAll();
