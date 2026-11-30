@@ -1,11 +1,18 @@
 /**
  * ระบบจัดการตารางการทำงานบุคคล On Site & In Lab (TMS/TMC)
+ * - ซิงค์ข้อมูลออนไลน์ผ่าน Cloud API กลาง (เปิดจากคอมพิวเตอร์หรือมือถือเครื่องไหนก็เห็นข้อมูลชุดเดียวกันเสมอ)
  * - ล็อกชื่อบุคลากรในตาราง (แก้ไขได้เฉพาะที่การ์ดโปรไฟล์ด้านบน)
  * - ช่องวันที่เป็นปฏิทินให้เลือก (Date Picker)
- * - บันทึกข้อมูลอัตโนมัติแบบเรียลไทม์ทุกการแก้ไข (Dual Storage: localStorage + IndexedDB)
+ * - บันทึกอัตโนมัติแบบเรียลไทม์ทั้ง Cloud + Local Backup
  */
 
+const CLOUD_API_URL =
+  typeof window !== "undefined" && window.location.hostname.endsWith("netlify.app")
+    ? "/api/schedule"
+    : "https://tmc-service-schedule.netlify.app/api/schedule";
+
 const STORAGE_KEY = "tms_tmc_schedule_v14";
+const PENDING_SYNC_KEY = "tms_tmc_pending_cloud_sync";
 const IDB_NAME = "TmcServiceScheduleDB";
 const IDB_STORE = "schedule_state";
 const IDB_KEY = "latest";
@@ -34,12 +41,10 @@ function toIsoDate(rawDate) {
   if (!rawDate) return getTodayIso();
   const str = String(rawDate).trim();
 
-  // รูปแบบ YYYY-MM-DD อยู่แล้ว
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
     return str;
   }
 
-  // รูปแบบ DD MMM YY หรือ DD MMM YYYY (เช่น "30 Nov 26")
   const dmyText = str.match(/^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{2,4})$/);
   if (dmyText) {
     const day = String(parseInt(dmyText[1], 10)).padStart(2, "0");
@@ -53,13 +58,12 @@ function toIsoDate(rawDate) {
     }
   }
 
-  // รูปแบบ DD/MM/YYYY
   const slashMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
   if (slashMatch) {
     const day = String(parseInt(slashMatch[1], 10)).padStart(2, "0");
     const month = String(parseInt(slashMatch[2], 10)).padStart(2, "0");
     let yearNum = parseInt(slashMatch[3], 10);
-    if (yearNum > 2400) yearNum -= 543; // รองรับ พ.ศ.
+    if (yearNum > 2400) yearNum -= 543;
     if (yearNum < 100) yearNum += 2000;
     return `${yearNum}-${month}-${day}`;
   }
@@ -68,7 +72,7 @@ function toIsoDate(rawDate) {
 }
 
 /**
- * แปลง YYYY-MM-DD ให้เป็นข้อความกะทัดรัด เช่น "30 Nov 26" สำหรับการพิมพ์/Export และเก็บในข้อมูล
+ * แปลง YYYY-MM-DD ให้เป็นข้อความกะทัดรัด เช่น "30 Nov 26"
  */
 function formatDisplayDate(dateVal) {
   const iso = toIsoDate(dateVal);
@@ -85,14 +89,12 @@ function openNativeDatePicker(inputEl) {
   if (inputEl && typeof inputEl.showPicker === "function") {
     try {
       inputEl.showPicker();
-    } catch (_) {
-      // บางเบราว์เซอร์อาจไม่อนุญาตหากโฟกัสซ้อนกัน ให้ทำงานตามปกติ
-    }
+    } catch (_) {}
   }
 }
 
 /* ==========================================================================
-   1. ระบบจัดการสถานะและบันทึกข้อมูลถาวร (Real-Time Persistent Storage)
+   1. ระบบซิงค์ข้อมูลออนไลน์ข้ามเครื่อง (Cloud Sync + Local Backup)
    ========================================================================== */
 function createDefaultState() {
   return {
@@ -111,6 +113,13 @@ let searchQuery = "";
 let editingStaffIndex = null;
 let tempAvatarData = "";
 let dragSrcIndex = null;
+
+// สถานะการซิงค์ออนไลน์กับ Cloud Server
+let hasUnsyncedLocalEdits = false;
+let isPushingToCloud = false;
+let needsAnotherCloudPush = false;
+let cloudPushTimer = null;
+let pendingRemoteState = null;
 
 // สถานะสำหรับตัวเลือกสีรายแถว/รายช่อง (Popover)
 let activePopoverRowId = null;
@@ -132,12 +141,11 @@ function normalizeLoadedState(parsed) {
       ...cloneData(DEFAULT_TABLE_COLORS),
       ...(parsed.tableColors || {})
     },
-    filter: "ALL",
+    filter: state.filter || "ALL",
     updatedAt: Number(parsed.updatedAt) || 0
   };
 }
 
-// IndexedDB Helper สำหรับสำรองข้อมูลกรณีรูปโปรไฟล์เยอะหรือเกินโควตา localStorage
 function openScheduleIDB() {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
@@ -166,51 +174,202 @@ function saveToIDB(snapshot) {
     .catch(() => {});
 }
 
-function loadFromIDB() {
-  return openScheduleIDB().then(
-    (db) =>
-      new Promise((resolve) => {
-        const tx = db.transaction(IDB_STORE, "readonly");
-        const getReq = tx.objectStore(IDB_STORE).get(IDB_KEY);
-        getReq.onsuccess = () => {
-          db.close();
-          resolve(getReq.result || null);
-        };
-        getReq.onerror = () => {
-          db.close();
-          resolve(null);
-        };
-      })
-  );
+function saveLocalCacheOnly() {
+  const snapshot = cloneData(state);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+  } catch (_) {}
+  saveToIDB(snapshot);
 }
 
-function updateSaveBadge() {
+function setSaveBadgeStatus(mode, customText = "") {
   const badge = document.getElementById("saveStatusBadge");
   if (!badge) return;
-  const now = new Date();
-  const timeStr = now.toLocaleTimeString("th-TH", {
+  const timeStr = new Date().toLocaleTimeString("th-TH", {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit"
   });
-  badge.textContent = `✓ บันทึกล่าสุดอัตโนมัติ (${timeStr})`;
+
+  if (mode === "saving") {
+    badge.classList.add("saving");
+    badge.textContent = customText || "🔄 กำลังซิงค์ข้อมูลขึ้นคลาวด์...";
+  } else if (mode === "synced") {
+    badge.classList.remove("saving");
+    badge.textContent = customText || `☁️ ซิงค์ออนไลน์ทุกเครื่องแล้ว (${timeStr})`;
+  } else if (mode === "offline") {
+    badge.classList.add("saving");
+    badge.textContent = customText || `⚠️ ออฟไลน์ (บันทึกในเครื่องแล้ว รอซิงค์)`;
+  }
+}
+
+function isUserTypingInField() {
+  const active = document.activeElement;
+  if (!active) return false;
+  if (active.id === "boardTitle") return true;
+  if (active.classList && active.classList.contains("editable-cell")) return true;
+  if (active.tagName === "INPUT" && active.type === "date") return true;
+  return false;
 }
 
 /**
- * บันทึกข้อมูลชุดล่าสุดทันทีทุกครั้งที่มีการแก้ไข
+ * ส่งข้อมูลล่าสุดขึ้น Cloud Server เพื่อให้ทุกเครื่องที่เปิดเว็บเห็นข้อมูลตรงกัน
  */
-function autoSave() {
-  state.updatedAt = Date.now();
-  const snapshot = cloneData(state);
-
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-  } catch (err) {
-    console.warn("localStorage quota warning, relying on IndexedDB mirror:", err);
+async function pushStateToCloud() {
+  if (isPushingToCloud) {
+    needsAnotherCloudPush = true;
+    return;
   }
 
-  saveToIDB(snapshot);
-  updateSaveBadge();
+  isPushingToCloud = true;
+  setSaveBadgeStatus("saving");
+
+  const payload = cloneData(state);
+  delete payload.filter;
+
+  try {
+    const res = await fetch(CLOUD_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify(payload),
+      cache: "no-store"
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    const result = await res.json();
+    if (result && result.ok && result.updatedAt) {
+      if (!needsAnotherCloudPush) {
+        state.updatedAt = result.updatedAt;
+        hasUnsyncedLocalEdits = false;
+        try {
+          localStorage.removeItem(PENDING_SYNC_KEY);
+        } catch (_) {}
+        saveLocalCacheOnly();
+        setSaveBadgeStatus("synced");
+      }
+    }
+  } catch (err) {
+    console.warn("Cloud push failed, will retry automatically:", err);
+    setSaveBadgeStatus("offline");
+  } finally {
+    isPushingToCloud = false;
+    if (needsAnotherCloudPush) {
+      needsAnotherCloudPush = false;
+      pushStateToCloud();
+    }
+  }
+}
+
+function scheduleCloudPush(delayMs = 350) {
+  if (cloudPushTimer) {
+    clearTimeout(cloudPushTimer);
+  }
+  cloudPushTimer = setTimeout(() => {
+    cloudPushTimer = null;
+    pushStateToCloud();
+  }, delayMs);
+}
+
+/**
+ * เรียกทุกครั้งที่มีการแก้ไขตาราง บุคลากร วันที่ หรือสี
+ */
+function autoSave(immediate = false) {
+  state.updatedAt = Date.now();
+  hasUnsyncedLocalEdits = true;
+  try {
+    localStorage.setItem(PENDING_SYNC_KEY, "1");
+  } catch (_) {}
+
+  saveLocalCacheOnly();
+  setSaveBadgeStatus("saving");
+  scheduleCloudPush(immediate ? 40 : 350);
+}
+
+/**
+ * ดึงข้อมูลล่าสุดจาก Cloud Server เมื่อเปิดเว็บ หรือเมื่อเครื่องอื่นมีการแก้ไข
+ */
+async function fetchLatestFromCloud(isInitialLoad = false) {
+  try {
+    if (isInitialLoad) {
+      setSaveBadgeStatus("saving", "☁️ กำลังดึงข้อมูลล่าสุดออนไลน์...");
+    }
+
+    const res = await fetch(CLOUD_API_URL, {
+      method: "GET",
+      cache: "no-store"
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const data = await res.json();
+    if (!data || !data.ok) return;
+
+    const remoteNormalized = normalizeLoadedState(data.state);
+    const hadPendingOffline = localStorage.getItem(PENDING_SYNC_KEY) === "1";
+
+    // กรณีฐานข้อมูลออนไลน์ยังว่างเปล่า (เปิดใช้งานครั้งแรกสุด) ให้อัปโหลดข้อมูลชุดปัจจุบันขึ้นไปเป็นค่าเริ่มต้นบนคลาวด์
+    if (!remoteNormalized) {
+      await pushStateToCloud();
+      return;
+    }
+
+    // หากเครื่องนี้มีข้อมูลที่แก้ค้างไว้ตอนเน็ตหลุดและใหม่กว่าบนคลาวด์ ให้ส่งขึ้นคลาวด์แทน
+    if (isInitialLoad && hadPendingOffline && (state.updatedAt || 0) > remoteNormalized.updatedAt) {
+      await pushStateToCloud();
+      return;
+    }
+
+    // หากผู้ใช้กำลังแก้ข้อมูลค้างอยู่ในเครื่องนี้ ไม่ต้องเขียนทับ
+    if (hasUnsyncedLocalEdits || isPushingToCloud) {
+      return;
+    }
+
+    // ใช้ข้อมูลชุดล่าสุดจาก Cloud เสมอ เพื่อให้ทุกเครื่องเห็นตรงกัน 100%
+    if (isInitialLoad || remoteNormalized.updatedAt > (state.updatedAt || 0)) {
+      if (!isInitialLoad && isUserTypingInField()) {
+        pendingRemoteState = remoteNormalized;
+        return;
+      }
+      const keepFilter = state.filter || "ALL";
+      state = remoteNormalized;
+      state.filter = keepFilter;
+      saveLocalCacheOnly();
+      renderAll();
+      syncBatchDatePicker();
+      setSaveBadgeStatus("synced");
+    } else if (isInitialLoad) {
+      setSaveBadgeStatus("synced");
+    }
+  } catch (err) {
+    console.warn("Could not reach Cloud API, using local backup:", err);
+    if (isInitialLoad) {
+      setSaveBadgeStatus("offline");
+    }
+  }
+}
+
+/**
+ * เช็คการเปลี่ยนแปลงจากเครื่องอื่นแบบเบาๆ ทุก 5 วินาที
+ */
+async function pollCloudMeta() {
+  if (hasUnsyncedLocalEdits || isPushingToCloud) {
+    // หากก่อนหน้านี้เน็ตหลุดและมีงานค้างซิงค์ ให้ลองส่งขึ้นคลาวด์ใหม่อัตโนมัติ
+    if (hasUnsyncedLocalEdits && !cloudPushTimer) {
+      pushStateToCloud();
+    }
+    return;
+  }
+
+  try {
+    const res = await fetch(`${CLOUD_API_URL}?meta=1`, { cache: "no-store" });
+    if (!res.ok) return;
+    const meta = await res.json();
+    if (meta && meta.ok && Number(meta.updatedAt) > (state.updatedAt || 0)) {
+      await fetchLatestFromCloud(false);
+    }
+  } catch (_) {}
 }
 
 function loadSavedStateSync() {
@@ -222,23 +381,7 @@ function loadSavedStateSync() {
         state = normalized;
       }
     }
-  } catch (err) {
-    console.warn("ไม่สามารถโหลดข้อมูลจาก localStorage ได้:", err);
-  }
-}
-
-async function syncNewestFromIDB() {
-  try {
-    const idbData = await loadFromIDB();
-    const normalizedIdb = normalizeLoadedState(idbData);
-    if (normalizedIdb && normalizedIdb.updatedAt > (state.updatedAt || 0)) {
-      state = normalizedIdb;
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (_) {}
-      renderAll();
-      syncBatchDatePicker();
-    }
+    hasUnsyncedLocalEdits = localStorage.getItem(PENDING_SYNC_KEY) === "1";
   } catch (_) {}
 }
 
@@ -247,30 +390,49 @@ function saveLocal(showNotification = true) {
   if (titleEl && titleEl.innerText.trim()) {
     state.title = titleEl.innerText.trim();
   }
-  autoSave();
+  autoSave(true);
   if (showNotification) {
-    showToast("💾 บันทึกข้อมูลชุดล่าสุดเรียบร้อยแล้ว");
+    showToast("☁️ บันทึกและซิงค์ข้อมูลออนไลน์ทุกเครื่องเรียบร้อยแล้ว");
   }
 }
 
-// บันทึกซ้ำก่อนปิดแท็บหรือรีเฟรชหน้าเว็บเสมอ เพื่อไม่ให้ตกหล่นแม้ยังไม่ได้คลิกออกจากช่องพิมพ์
 function flushPendingEditsBeforeUnload() {
   const titleEl = document.getElementById("boardTitle");
-  if (titleEl && titleEl.innerText.trim()) {
+  if (titleEl && titleEl.innerText.trim() && titleEl.innerText.trim() !== state.title) {
     state.title = titleEl.innerText.trim();
+    hasUnsyncedLocalEdits = true;
   }
+
   const active = document.activeElement;
   if (active && active.classList && active.classList.contains("editable-cell")) {
     const rowId = Number(active.getAttribute("data-row-id"));
     const field = active.getAttribute("data-field");
     if (rowId && field) {
       const row = state.rows.find((r) => r.id === rowId);
-      if (row) {
+      if (row && row[field] !== active.innerText.trim()) {
         row[field] = active.innerText.trim();
+        hasUnsyncedLocalEdits = true;
       }
     }
   }
-  autoSave();
+
+  if (hasUnsyncedLocalEdits) {
+    saveLocalCacheOnly();
+    const payload = cloneData(state);
+    delete payload.filter;
+    const jsonBody = JSON.stringify(payload);
+
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(CLOUD_API_URL, jsonBody);
+    } else {
+      fetch(CLOUD_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=UTF-8" },
+        body: jsonBody,
+        keepalive: true
+      }).catch(() => {});
+    }
+  }
 }
 
 window.addEventListener("beforeunload", flushPendingEditsBeforeUnload);
@@ -278,35 +440,46 @@ window.addEventListener("pagehide", flushPendingEditsBeforeUnload);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     flushPendingEditsBeforeUnload();
+  } else if (document.visibilityState === "visible") {
+    pollCloudMeta();
+  }
+});
+window.addEventListener("focus", () => {
+  pollCloudMeta();
+});
+window.addEventListener("online", () => {
+  if (hasUnsyncedLocalEdits) {
+    pushStateToCloud();
+  } else {
+    pollCloudMeta();
   }
 });
 
-// ซิงค์ข้อมูลอัตโนมัติหากเปิดหลายแท็บพร้อมกัน
-window.addEventListener("storage", (e) => {
-  if (e.key === STORAGE_KEY && e.newValue) {
-    try {
-      const incoming = normalizeLoadedState(JSON.parse(e.newValue));
-      if (incoming && incoming.updatedAt > (state.updatedAt || 0)) {
-        state = incoming;
-        renderAll();
-        syncBatchDatePicker();
-      }
-    } catch (_) {}
+function applyPendingRemoteIfIdle() {
+  if (pendingRemoteState && !hasUnsyncedLocalEdits && !isUserTypingInField()) {
+    const keepFilter = state.filter || "ALL";
+    state = pendingRemoteState;
+    state.filter = keepFilter;
+    pendingRemoteState = null;
+    saveLocalCacheOnly();
+    renderAll();
+    syncBatchDatePicker();
+    setSaveBadgeStatus("synced");
   }
-});
+}
 
 function resetAllData() {
-  if (!confirm("ต้องการล้างข้อมูลที่แก้ไขไว้ และคืนค่าตารางเริ่มต้นทั้งหมดหรือไม่?")) {
+  if (!confirm("ต้องการล้างข้อมูลและคืนค่าตารางเริ่มต้นให้ทุกเครื่องหรือไม่?")) {
     return;
   }
   state = createDefaultState();
   searchQuery = "";
   const searchInput = document.getElementById("searchInput");
   if (searchInput) searchInput.value = "";
-  autoSave();
+  autoSave(true);
   renderAll();
   syncBatchDatePicker();
-  showToast("↺ คืนค่าข้อมูลและสีเริ่มต้นเรียบร้อยแล้ว");
+  showToast("↺ คืนค่าข้อมูลเริ่มต้นและซิงค์ออนไลน์เรียบร้อยแล้ว");
 }
 
 function showToast(message) {
@@ -460,7 +633,7 @@ function selectTableThemePreset(presetId) {
   applyTableColorsToDOM();
   renderTableColorModalControls();
   renderTable();
-  autoSave();
+  autoSave(true);
 }
 
 function updateTableColorSetting(key, value) {
@@ -468,14 +641,14 @@ function updateTableColorSetting(key, value) {
   state.tableColors.themeId = "custom";
   applyTableColorsToDOM();
   renderTable();
-  autoSave();
+  autoSave(false);
 }
 
 function setRowColorMode(mode) {
   state.tableColors.rowColorMode = mode;
   renderTableColorModalControls();
   renderTable();
-  autoSave();
+  autoSave(true);
 }
 
 function changeTypeColorLive(idx, color) {
@@ -484,7 +657,7 @@ function changeTypeColorLive(idx, color) {
   renderFilterBar();
   renderTable();
   renderSummary();
-  autoSave();
+  autoSave(false);
 }
 
 function resetTableColors() {
@@ -492,7 +665,7 @@ function resetTableColors() {
   applyTableColorsToDOM();
   renderTableColorModalControls();
   renderTable();
-  autoSave();
+  autoSave(true);
   showToast("↺ คืนค่าธีมสีตารางมาตรฐานแล้ว");
 }
 
@@ -502,7 +675,7 @@ function clearAllCustomRowColors() {
     delete r.cellColors;
   });
   renderTable();
-  autoSave();
+  autoSave(true);
   showToast("🧹 ล้างสีพิเศษรายแถวและรายช่องทั้งหมดแล้ว");
 }
 
@@ -607,7 +780,7 @@ function applyPopoverColor(colorHex) {
   if (colorInput) colorInput.value = colorHex;
 
   renderTable();
-  autoSave();
+  autoSave(false);
 }
 
 function clearRowOrCellColor() {
@@ -628,7 +801,7 @@ function clearRowOrCellColor() {
   }
 
   renderTable();
-  autoSave();
+  autoSave(true);
 }
 
 document.addEventListener("click", (e) => {
@@ -674,21 +847,26 @@ function renderAll() {
 
 function updateBoardTitleLive(newTitle) {
   const cleaned = newTitle.trim();
-  if (cleaned) {
+  if (cleaned && cleaned !== state.title) {
     state.title = cleaned;
-    autoSave();
+    autoSave(false);
   }
 }
 
 function updateBoardTitle(newTitle) {
   const cleaned = newTitle.trim();
   if (cleaned) {
-    state.title = cleaned;
-    autoSave();
+    if (cleaned !== state.title) {
+      state.title = cleaned;
+      autoSave(true);
+    } else if (hasUnsyncedLocalEdits) {
+      scheduleCloudPush(20);
+    }
   } else {
     const boardTitle = document.getElementById("boardTitle");
     if (boardTitle) boardTitle.innerText = state.title;
   }
+  applyPendingRemoteIfIdle();
 }
 
 function renderFilterBar() {
@@ -735,7 +913,7 @@ function applyDateToAllRows() {
     r.date = formatted;
   });
   renderTable();
-  autoSave();
+  autoSave(true);
   showToast(`📅 ตั้งค่าวันที่ทุกแถวเป็น "${formatted}" เรียบร้อยแล้ว`);
 }
 
@@ -798,7 +976,7 @@ function handleDrop(e, targetIdx) {
     const moved = state.staff.splice(dragSrcIndex, 1)[0];
     state.staff.splice(targetIdx, 0, moved);
     syncRowOrderWithStaff();
-    autoSave();
+    autoSave(true);
     renderAll();
   }
   dragSrcIndex = null;
@@ -810,7 +988,7 @@ function moveStaff(idx, dir) {
   const item = state.staff.splice(idx, 1)[0];
   state.staff.splice(newIdx, 0, item);
   syncRowOrderWithStaff();
-  autoSave();
+  autoSave(true);
   renderAll();
 }
 
@@ -978,35 +1156,44 @@ function updateRowDate(rowId, isoValue, inputEl) {
   const row = state.rows.find((r) => r.id === rowId);
   if (row) {
     const formatted = formatDisplayDate(isoValue);
-    row.date = formatted;
-    if (inputEl && inputEl.nextElementSibling) {
-      inputEl.nextElementSibling.textContent = formatted;
+    if (row.date !== formatted) {
+      row.date = formatted;
+      if (inputEl && inputEl.nextElementSibling) {
+        inputEl.nextElementSibling.textContent = formatted;
+      }
+      autoSave(true);
     }
-    autoSave();
   }
 }
 
 function updateRowFieldLive(rowId, field, val) {
   const row = state.rows.find((r) => r.id === rowId);
-  if (row) {
-    row[field] = val.trim();
-    autoSave();
+  const cleaned = val.trim();
+  if (row && row[field] !== cleaned) {
+    row[field] = cleaned;
+    autoSave(false);
   }
 }
 
 function updateRowField(rowId, field, val) {
   const row = state.rows.find((r) => r.id === rowId);
+  const cleaned = val.trim();
   if (row) {
-    row[field] = val.trim();
-    autoSave();
+    if (row[field] !== cleaned) {
+      row[field] = cleaned;
+      autoSave(true);
+    } else if (hasUnsyncedLocalEdits) {
+      scheduleCloudPush(20);
+    }
   }
+  setTimeout(applyPendingRemoteIfIdle, 50);
 }
 
 function updateRowType(rowId, val) {
   const row = state.rows.find((r) => r.id === rowId);
   if (row) {
     row.type = val;
-    autoSave();
+    autoSave(true);
     renderAll();
   }
 }
@@ -1017,7 +1204,7 @@ function moveRow(rowId, dir) {
   if (idx < 0 || newIdx < 0 || newIdx >= state.rows.length) return;
   const item = state.rows.splice(idx, 1)[0];
   state.rows.splice(newIdx, 0, item);
-  autoSave();
+  autoSave(true);
   renderAll();
 }
 
@@ -1028,14 +1215,14 @@ function duplicateRow(rowId) {
   const copy = cloneData(source);
   copy.id = Date.now() + Math.floor(Math.random() * 1000);
   state.rows.splice(idx + 1, 0, copy);
-  autoSave();
+  autoSave(true);
   renderAll();
   showToast("⧉ คัดลอกแถวงานเรียบร้อยแล้ว");
 }
 
 function deleteRow(rowId) {
   state.rows = state.rows.filter((r) => r.id !== rowId);
-  autoSave();
+  autoSave(true);
   renderAll();
 }
 
@@ -1093,7 +1280,7 @@ function confirmAddRow() {
 
   syncRowOrderWithStaff();
   closeAddRowModal();
-  autoSave();
+  autoSave(true);
   renderAll();
   showToast("➕ เพิ่มแถวงานใหม่เรียบร้อยแล้ว");
 }
@@ -1164,9 +1351,6 @@ function closeStaffModal() {
   document.getElementById("staffModal").classList.remove("open");
 }
 
-/**
- * ย่อขนาดรูปโปรไฟล์ให้เหมาะสม (สูงสุด 320px) เพื่อบันทึกใน localStorage ได้ไม่จำกัดครั้ง
- */
 function compressImageDataUrl(dataUrl, maxDim = 320, quality = 0.85) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -1259,9 +1443,9 @@ function saveStaffModal() {
   }
 
   closeStaffModal();
-  autoSave();
+  autoSave(true);
   renderAll();
-  showToast("👤 บันทึกข้อมูลบุคลากรเรียบร้อยแล้ว");
+  showToast("👤 บันทึกและซิงค์ข้อมูลบุคลากรเรียบร้อยแล้ว");
 }
 
 function deleteStaff(idx) {
@@ -1272,7 +1456,7 @@ function deleteStaff(idx) {
   }
   const removed = state.staff.splice(idx, 1)[0];
   state.rows = state.rows.filter((r) => r.staffId !== removed.id);
-  autoSave();
+  autoSave(true);
   renderAll();
 }
 
@@ -1321,7 +1505,7 @@ function addJobType() {
 
   state.jobTypes.push({ name, color });
   nameInput.value = "";
-  autoSave();
+  autoSave(true);
   renderTypeList();
   renderAll();
 }
@@ -1329,7 +1513,7 @@ function addJobType() {
 function changeTypeColor(idx, color) {
   if (!state.jobTypes[idx]) return;
   state.jobTypes[idx].color = color;
-  autoSave();
+  autoSave(true);
   renderTypeList();
   renderAll();
 }
@@ -1340,7 +1524,7 @@ function deleteJobType(idx) {
   if (state.filter !== "ALL" && !state.jobTypes.some((t) => t.name === state.filter)) {
     state.filter = "ALL";
   }
-  autoSave();
+  autoSave(true);
   renderTypeList();
   renderAll();
 }
@@ -1368,10 +1552,10 @@ function importJSON(e) {
       const normalized = normalizeLoadedState(JSON.parse(ev.target.result));
       if (normalized) {
         state = normalized;
-        autoSave();
+        autoSave(true);
         renderAll();
         syncBatchDatePicker();
-        showToast("📥 นำเข้าและบันทึกข้อมูลตารางสำเร็จ");
+        showToast("📥 นำเข้าและซิงค์ข้อมูลขึ้นออนไลน์สำเร็จ");
       } else {
         alert("รูปแบบไฟล์ JSON ไม่ถูกต้อง");
       }
@@ -1425,9 +1609,10 @@ function exportImage() {
 }
 
 /* ==========================================================================
-   8. เริ่มต้นการทำงาน (Initialize)
+   8. เริ่มต้นการทำงาน (Initialize + Cloud Live Sync)
    ========================================================================== */
 loadSavedStateSync();
 renderAll();
 syncBatchDatePicker();
-syncNewestFromIDB();
+fetchLatestFromCloud(true);
+setInterval(pollCloudMeta, 5000);
