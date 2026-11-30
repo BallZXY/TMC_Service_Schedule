@@ -1,9 +1,8 @@
 /**
  * ระบบจัดการตารางการทำงานบุคคล On Site & In Lab (TMS/TMC)
- * - ซิงค์ข้อมูลออนไลน์ผ่าน Cloud API กลาง (เปิดจากคอมพิวเตอร์หรือมือถือเครื่องไหนก็เห็นข้อมูลชุดเดียวกันเสมอ)
- * - ล็อกชื่อบุคลากรในตาราง (แก้ไขได้เฉพาะที่การ์ดโปรไฟล์ด้านบน)
- * - ช่องวันที่เป็นปฏิทินให้เลือก (Date Picker)
- * - บันทึกอัตโนมัติแบบเรียลไทม์ทั้ง Cloud + Local Backup
+ * - ซิงค์ข้อมูลออนไลน์ผ่าน Cloud API กลาง (เปิดจากคอมพิวเตอร์เครื่องไหนก็เห็นข้อมูลชุดเดียวกัน)
+ * - ระบบปรับซูมและขยับรูปโปรไฟล์แบบลากในวงกลมได้จริง (Translate + Scale) พร้อมเรนเดอร์คมชัดตอน Export PNG
+ * - ดีไซน์เรียบหรู สบายตา ไม่มี Emoji
  */
 
 const CLOUD_API_URL =
@@ -22,6 +21,12 @@ const MONTHS_SHORT = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
 ];
 
+const FALLBACK_AVATAR_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#e2e8f0"/><circle cx="60" cy="46" r="22" fill="#94a3b8"/><path d="M22 108c6-22 22-34 38-34s32 12 38 34" fill="#94a3b8"/></svg>'
+  );
+
 function cloneData(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
@@ -34,9 +39,6 @@ function getTodayIso() {
   return `${y}-${m}-${d}`;
 }
 
-/**
- * แปลงรูปแบบวันที่ใดๆ (เช่น "30 Nov 26", "2026-11-30", "30/11/2026") ให้เป็น YYYY-MM-DD สำหรับ <input type="date">
- */
 function toIsoDate(rawDate) {
   if (!rawDate) return getTodayIso();
   const str = String(rawDate).trim();
@@ -71,9 +73,6 @@ function toIsoDate(rawDate) {
   return getTodayIso();
 }
 
-/**
- * แปลง YYYY-MM-DD ให้เป็นข้อความกะทัดรัด เช่น "30 Nov 26"
- */
 function formatDisplayDate(dateVal) {
   const iso = toIsoDate(dateVal);
   const parts = iso.split("-");
@@ -91,6 +90,22 @@ function openNativeDatePicker(inputEl) {
       inputEl.showPicker();
     } catch (_) {}
   }
+}
+
+/**
+ * คำนวณ CSS Transform สำหรับการขยับซ้าย-ขวา / ขึ้น-ลง และซูมรูปโปรไฟล์
+ * ใช้ translate() แทน object-position เพื่อให้ขยับรูปได้จริงทุกรูปแม้เป็นรูปสี่เหลี่ยมจัตุรัส 1:1
+ */
+function getAvatarTransformCss(zoom = 100, posX = 50, posY = 50) {
+  const safeZoom = Number(zoom) || 100;
+  const safeX = Number.isNaN(Number(posX)) ? 50 : Number(posX);
+  const safeY = Number.isNaN(Number(posY)) ? 50 : Number(posY);
+
+  const tx = ((safeX - 50) * 0.85).toFixed(2);
+  const ty = ((safeY - 50) * 0.85).toFixed(2);
+  const scale = (safeZoom / 100).toFixed(3);
+
+  return `transform: translate(${tx}%, ${ty}%) scale(${scale}); transform-origin: center center;`;
 }
 
 /* ==========================================================================
@@ -123,7 +138,7 @@ let pendingRemoteState = null;
 
 // สถานะสำหรับตัวเลือกสีรายแถว/รายช่อง (Popover)
 let activePopoverRowId = null;
-let popoverTargetMode = "row"; // 'row' | 'cell'
+let popoverTargetMode = "row";
 let selectedCellInfo = { rowId: null, colKey: "detail" };
 
 function normalizeLoadedState(parsed) {
@@ -184,22 +199,24 @@ function saveLocalCacheOnly() {
 
 function setSaveBadgeStatus(mode, customText = "") {
   const badge = document.getElementById("saveStatusBadge");
-  if (!badge) return;
+  const textEl = document.getElementById("saveStatusText");
+  if (!badge || !textEl) return;
+
   const timeStr = new Date().toLocaleTimeString("th-TH", {
     hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
+    minute: "2-digit"
   });
+
+  badge.classList.remove("saving", "offline");
 
   if (mode === "saving") {
     badge.classList.add("saving");
-    badge.textContent = customText || "🔄 กำลังซิงค์ข้อมูลขึ้นคลาวด์...";
+    textEl.textContent = customText || "กำลังบันทึกข้อมูลออนไลน์...";
   } else if (mode === "synced") {
-    badge.classList.remove("saving");
-    badge.textContent = customText || `☁️ ซิงค์ออนไลน์ทุกเครื่องแล้ว (${timeStr})`;
+    textEl.textContent = customText || `ซิงค์ข้อมูลล่าสุด ${timeStr}`;
   } else if (mode === "offline") {
-    badge.classList.add("saving");
-    badge.textContent = customText || `⚠️ ออฟไลน์ (บันทึกในเครื่องแล้ว รอซิงค์)`;
+    badge.classList.add("offline");
+    textEl.textContent = customText || "บันทึกในเครื่องแล้ว (รอซิงค์ออนไลน์)";
   }
 }
 
@@ -208,13 +225,10 @@ function isUserTypingInField() {
   if (!active) return false;
   if (active.id === "boardTitle") return true;
   if (active.classList && active.classList.contains("editable-cell")) return true;
-  if (active.tagName === "INPUT" && active.type === "date") return true;
+  if (active.tagName === "INPUT" || active.tagName === "SELECT" || active.tagName === "TEXTAREA") return true;
   return false;
 }
 
-/**
- * ส่งข้อมูลล่าสุดขึ้น Cloud Server เพื่อให้ทุกเครื่องที่เปิดเว็บเห็นข้อมูลตรงกัน
- */
 async function pushStateToCloud() {
   if (isPushingToCloud) {
     needsAnotherCloudPush = true;
@@ -273,9 +287,6 @@ function scheduleCloudPush(delayMs = 350) {
   }, delayMs);
 }
 
-/**
- * เรียกทุกครั้งที่มีการแก้ไขตาราง บุคลากร วันที่ หรือสี
- */
 function autoSave(immediate = false) {
   state.updatedAt = Date.now();
   hasUnsyncedLocalEdits = true;
@@ -288,13 +299,10 @@ function autoSave(immediate = false) {
   scheduleCloudPush(immediate ? 40 : 350);
 }
 
-/**
- * ดึงข้อมูลล่าสุดจาก Cloud Server เมื่อเปิดเว็บ หรือเมื่อเครื่องอื่นมีการแก้ไข
- */
 async function fetchLatestFromCloud(isInitialLoad = false) {
   try {
     if (isInitialLoad) {
-      setSaveBadgeStatus("saving", "☁️ กำลังดึงข้อมูลล่าสุดออนไลน์...");
+      setSaveBadgeStatus("saving", "กำลังโหลดข้อมูลล่าสุด...");
     }
 
     const res = await fetch(CLOUD_API_URL, {
@@ -309,24 +317,20 @@ async function fetchLatestFromCloud(isInitialLoad = false) {
     const remoteNormalized = normalizeLoadedState(data.state);
     const hadPendingOffline = localStorage.getItem(PENDING_SYNC_KEY) === "1";
 
-    // กรณีฐานข้อมูลออนไลน์ยังว่างเปล่า (เปิดใช้งานครั้งแรกสุด) ให้อัปโหลดข้อมูลชุดปัจจุบันขึ้นไปเป็นค่าเริ่มต้นบนคลาวด์
     if (!remoteNormalized) {
       await pushStateToCloud();
       return;
     }
 
-    // หากเครื่องนี้มีข้อมูลที่แก้ค้างไว้ตอนเน็ตหลุดและใหม่กว่าบนคลาวด์ ให้ส่งขึ้นคลาวด์แทน
     if (isInitialLoad && hadPendingOffline && (state.updatedAt || 0) > remoteNormalized.updatedAt) {
       await pushStateToCloud();
       return;
     }
 
-    // หากผู้ใช้กำลังแก้ข้อมูลค้างอยู่ในเครื่องนี้ ไม่ต้องเขียนทับ
     if (hasUnsyncedLocalEdits || isPushingToCloud) {
       return;
     }
 
-    // ใช้ข้อมูลชุดล่าสุดจาก Cloud เสมอ เพื่อให้ทุกเครื่องเห็นตรงกัน 100%
     if (isInitialLoad || remoteNormalized.updatedAt > (state.updatedAt || 0)) {
       if (!isInitialLoad && isUserTypingInField()) {
         pendingRemoteState = remoteNormalized;
@@ -334,7 +338,11 @@ async function fetchLatestFromCloud(isInitialLoad = false) {
       }
       const keepFilter = state.filter || "ALL";
       state = remoteNormalized;
-      state.filter = keepFilter;
+      if (keepFilter !== "ALL" && state.jobTypes.some((t) => t.name === keepFilter)) {
+        state.filter = keepFilter;
+      } else {
+        state.filter = "ALL";
+      }
       saveLocalCacheOnly();
       renderAll();
       syncBatchDatePicker();
@@ -350,12 +358,8 @@ async function fetchLatestFromCloud(isInitialLoad = false) {
   }
 }
 
-/**
- * เช็คการเปลี่ยนแปลงจากเครื่องอื่นแบบเบาๆ ทุก 5 วินาที
- */
 async function pollCloudMeta() {
   if (hasUnsyncedLocalEdits || isPushingToCloud) {
-    // หากก่อนหน้านี้เน็ตหลุดและมีงานค้างซิงค์ ให้ลองส่งขึ้นคลาวด์ใหม่อัตโนมัติ
     if (hasUnsyncedLocalEdits && !cloudPushTimer) {
       pushStateToCloud();
     }
@@ -392,7 +396,7 @@ function saveLocal(showNotification = true) {
   }
   autoSave(true);
   if (showNotification) {
-    showToast("☁️ บันทึกและซิงค์ข้อมูลออนไลน์ทุกเครื่องเรียบร้อยแล้ว");
+    showToast("บันทึกและซิงค์ข้อมูลออนไลน์เรียบร้อยแล้ว");
   }
 }
 
@@ -455,11 +459,25 @@ window.addEventListener("online", () => {
   }
 });
 
+// ปิด Modal / Popover ด้วยปุ่ม Escape
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeRowColorPopover();
+    document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+  }
+});
+
+function handleBackdropClick(event, modalId) {
+  if (event.target === event.currentTarget) {
+    document.getElementById(modalId).classList.remove("open");
+  }
+}
+
 function applyPendingRemoteIfIdle() {
   if (pendingRemoteState && !hasUnsyncedLocalEdits && !isUserTypingInField()) {
     const keepFilter = state.filter || "ALL";
     state = pendingRemoteState;
-    state.filter = keepFilter;
+    state.filter = keepFilter !== "ALL" && state.jobTypes.some((t) => t.name === keepFilter) ? keepFilter : "ALL";
     pendingRemoteState = null;
     saveLocalCacheOnly();
     renderAll();
@@ -479,7 +497,7 @@ function resetAllData() {
   autoSave(true);
   renderAll();
   syncBatchDatePicker();
-  showToast("↺ คืนค่าข้อมูลเริ่มต้นและซิงค์ออนไลน์เรียบร้อยแล้ว");
+  showToast("คืนค่าข้อมูลเริ่มต้นและซิงค์ออนไลน์เรียบร้อยแล้ว");
 }
 
 function showToast(message) {
@@ -492,6 +510,28 @@ function showToast(message) {
   setTimeout(() => {
     toast.remove();
   }, 2600);
+}
+
+/* จัดการการวางข้อความ Plain Text ไม่ให้ติดสไตล์ HTML แปลกปลอม */
+function handlePlainTextPaste(e) {
+  e.preventDefault();
+  const text = (e.clipboardData || window.clipboardData).getData("text/plain");
+  if (document.queryCommandSupported && document.queryCommandSupported("insertText")) {
+    document.execCommand("insertText", false, text);
+  } else {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    sel.deleteFromDocument();
+    sel.getRangeAt(0).insertNode(document.createTextNode(text));
+    sel.collapseToEnd();
+  }
+}
+
+function handleTitleKeydown(e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    e.currentTarget.blur();
+  }
 }
 
 /* ==========================================================================
@@ -562,7 +602,7 @@ function renderTableColorModalControls() {
           <span>หัวตาราง</span>
           <span style="width:10px; height:10px; border-radius:50%; background:${preset.avatarBorder}; display:inline-block;"></span>
         </div>
-        <div class="theme-card-label">${preset.name}</div>
+        <div class="theme-card-label">${escapeHtml(preset.name)}</div>
       </button>
     `;
   }).join("");
@@ -590,9 +630,9 @@ function renderTableColorModalControls() {
   });
 
   const modes = [
-    { id: "byType", label: "🏷️ แยกสีตามประเภทงาน" },
-    { id: "striped", label: "🦓 สลับสีแถวคู่-คี่" },
-    { id: "uniform", label: "⬜ สีพื้นหลังเดียว" }
+    { id: "byType", label: "แยกสีตามประเภทงาน" },
+    { id: "striped", label: "สลับสีแถวคู่-คี่" },
+    { id: "uniform", label: "สีพื้นหลังเดียว" }
   ];
   document.getElementById("rowModeGroup").innerHTML = modes.map((m) => `
     <button type="button" class="mode-pill ${tc.rowColorMode === m.id ? "active" : ""}" onclick="setRowColorMode('${m.id}')">
@@ -666,7 +706,7 @@ function resetTableColors() {
   renderTableColorModalControls();
   renderTable();
   autoSave(true);
-  showToast("↺ คืนค่าธีมสีตารางมาตรฐานแล้ว");
+  showToast("คืนค่าธีมสีตารางมาตรฐานแล้ว");
 }
 
 function clearAllCustomRowColors() {
@@ -676,7 +716,7 @@ function clearAllCustomRowColors() {
   });
   renderTable();
   autoSave(true);
-  showToast("🧹 ล้างสีพิเศษรายแถวและรายช่องทั้งหมดแล้ว");
+  showToast("ล้างสีพิเศษรายแถวและรายช่องทั้งหมดแล้ว");
 }
 
 /* ==========================================================================
@@ -702,7 +742,7 @@ function openRowColorPopover(event, rowId) {
   popover.classList.add("open");
 
   const btnRect = event.currentTarget.getBoundingClientRect();
-  const popWidth = 270;
+  const popWidth = 276;
   const popHeight = 290;
 
   let left = btnRect.left - popWidth + btnRect.width;
@@ -833,6 +873,21 @@ function syncBatchDatePicker() {
   }
 }
 
+function getFilteredRows() {
+  return state.rows.filter((row) => {
+    if (state.filter !== "ALL" && row.type !== state.filter) {
+      return false;
+    }
+    if (searchQuery) {
+      const staffObj = state.staff.find((s) => s.id === row.staffId);
+      const staffName = staffObj ? staffObj.name : "";
+      const haystack = `${staffName} ${row.date} ${row.company} ${row.district} ${row.detail} ${row.type}`.toLowerCase();
+      return haystack.includes(searchQuery);
+    }
+    return true;
+  });
+}
+
 function renderAll() {
   applyTableColorsToDOM();
   const boardTitle = document.getElementById("boardTitle");
@@ -904,7 +959,7 @@ function applyDateToAllRows() {
   const input = document.getElementById("batchDateInput");
   const isoVal = input ? input.value : "";
   if (!isoVal) {
-    showToast("⚠️ กรุณาเลือกวันที่จากปฏิทินก่อน");
+    showToast("กรุณาเลือกวันที่จากปฏิทินก่อน");
     if (input) openNativeDatePicker(input);
     return;
   }
@@ -914,59 +969,85 @@ function applyDateToAllRows() {
   });
   renderTable();
   autoSave(true);
-  showToast(`📅 ตั้งค่าวันที่ทุกแถวเป็น "${formatted}" เรียบร้อยแล้ว`);
+  showToast(`ตั้งค่าวันที่ทุกแถวเป็น "${formatted}" เรียบร้อยแล้ว`);
 }
 
 function renderStaffStrip() {
   const strip = document.getElementById("staffStrip");
-  strip.innerHTML = state.staff.map((s, idx) => `
-    <div
-      class="staff-card"
-      draggable="true"
-      ondragstart="handleDragStart(event, ${idx})"
-      ondragover="handleDragOver(event)"
-      ondragleave="handleDragLeave(event)"
-      ondrop="handleDrop(event, ${idx})"
-      ondragend="handleDragEnd(event)"
-    >
-      <div class="card-controls">
-        <div>
-          ${idx > 0 ? `<button class="mini-btn mini-move" title="เลื่อนซ้าย" onclick="moveStaff(${idx}, -1)">◀</button>` : ""}
-          ${idx < state.staff.length - 1 ? `<button class="mini-btn mini-move" title="เลื่อนขวา" onclick="moveStaff(${idx}, 1)">▶</button>` : ""}
+  strip.innerHTML = state.staff.map((s, idx) => {
+    const avatarSrc = s.avatar || FALLBACK_AVATAR_SVG;
+    const transformStyle = getAvatarTransformCss(s.zoom, s.posX, s.posY);
+
+    return `
+      <div
+        class="staff-card"
+        draggable="true"
+        ondragstart="handleDragStart(event, ${idx})"
+        ondragover="handleDragOver(event)"
+        ondragleave="handleDragLeave(event)"
+        ondrop="handleDrop(event, ${idx})"
+        ondragend="handleDragEnd(event)"
+      >
+        <div class="card-controls">
+          <div class="card-ctrl-group">
+            ${idx > 0 ? `
+              <button type="button" class="mini-btn" title="เลื่อนซ้าย" onclick="moveStaff(${idx}, -1)">
+                <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+            ` : ""}
+            ${idx < state.staff.length - 1 ? `
+              <button type="button" class="mini-btn" title="เลื่อนขวา" onclick="moveStaff(${idx}, 1)">
+                <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            ` : ""}
+          </div>
+          <div class="card-ctrl-group">
+            <button type="button" class="mini-btn" title="แก้ไขรูปและชื่อ" onclick="openStaffModal(${idx})">
+              <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            </button>
+            <button type="button" class="mini-btn mini-del" title="ลบบุคลากร" onclick="deleteStaff(${idx})">
+              <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
         </div>
-        <div>
-          <button class="mini-btn mini-edit" title="แก้ไขรูปและชื่อ" onclick="openStaffModal(${idx})">✎</button>
-          <button class="mini-btn mini-del" title="ลบบุคลากร" onclick="deleteStaff(${idx})">✕</button>
+        <div class="avatar-wrap" onclick="openStaffModal(${idx})" title="คลิกเพื่อแก้ไขรูปโปรไฟล์ ชื่อ หรือลำดับ">
+          <img
+            src="${avatarSrc}"
+            data-zoom="${s.zoom || 100}"
+            data-posx="${s.posX ?? 50}"
+            data-posy="${s.posY ?? 50}"
+            style="${transformStyle}"
+            alt="${escapeHtml(s.name)}"
+            draggable="false"
+          >
         </div>
+        <div class="staff-name-only">${escapeHtml(s.name)}</div>
       </div>
-      <div class="avatar-wrap" onclick="openStaffModal(${idx})" title="คลิกเพื่อเปลี่ยนรูป ชื่อ หรือลำดับ">
-        <img
-          src="${s.avatar}"
-          style="transform: scale(${(s.zoom || 100) / 100}); object-position: ${s.posX ?? 50}% ${s.posY ?? 50}%;"
-          alt="${escapeHtml(s.name)}"
-        >
-      </div>
-      <div class="staff-name-only">${escapeHtml(s.name)}</div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
 function handleDragStart(e, idx) {
   dragSrcIndex = idx;
+  e.dataTransfer.effectAllowed = "move";
   e.currentTarget.classList.add("dragging");
 }
 
 function handleDragOver(e) {
   e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
   e.currentTarget.classList.add("drag-over");
 }
 
 function handleDragLeave(e) {
-  e.currentTarget.classList.remove("drag-over");
+  if (!e.currentTarget.contains(e.relatedTarget)) {
+    e.currentTarget.classList.remove("drag-over");
+  }
 }
 
 function handleDragEnd(e) {
   e.currentTarget.classList.remove("dragging");
+  document.querySelectorAll(".staff-card.drag-over").forEach((el) => el.classList.remove("drag-over"));
 }
 
 function handleDrop(e, targetIdx) {
@@ -1004,23 +1085,12 @@ function syncRowOrderWithStaff() {
 
 function renderTable() {
   const tbody = document.getElementById("scheduleBody");
-  const filtered = state.rows.filter((row) => {
-    if (state.filter !== "ALL" && row.type !== state.filter) {
-      return false;
-    }
-    if (searchQuery) {
-      const staffObj = state.staff.find((s) => s.id === row.staffId);
-      const staffName = staffObj ? staffObj.name : "";
-      const haystack = `${staffName} ${row.date} ${row.company} ${row.district} ${row.detail} ${row.type}`.toLowerCase();
-      return haystack.includes(searchQuery);
-    }
-    return true;
-  });
+  const filtered = getFilteredRows();
 
   if (filtered.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="9" class="td-center" style="padding:24px; color:#64748b; background:#ffffff;">
+        <td colspan="9" class="td-center" style="padding:28px; color:#64748b; background:#ffffff;">
           ไม่พบรายการตารางงานที่ตรงกับเงื่อนไข
         </td>
       </tr>
@@ -1032,7 +1102,10 @@ function renderTable() {
     const staffIdx = state.staff.findIndex((s) => s.id === row.staffId);
     const staffObj = staffIdx >= 0
       ? state.staff[staffIdx]
-      : (state.staff[0] || { id: 0, name: "ไม่ระบุ", avatar: "", zoom: 100, posX: 50, posY: 50 });
+      : (state.staff[0] || { id: 0, name: "ไม่ระบุ", avatar: FALLBACK_AVATAR_SVG, zoom: 100, posX: 50, posY: 50 });
+
+    const avatarSrc = staffObj.avatar || FALLBACK_AVATAR_SVG;
+    const transformStyle = getAvatarTransformCss(staffObj.zoom, staffObj.posX, staffObj.posY);
 
     const bg = getRowBackgroundColor(row, idx);
     const cc = row.cellColors || {};
@@ -1049,13 +1122,17 @@ function renderTable() {
 
     return `
       <tr style="background-color:${bg};">
-        <td class="td-center td-bold">${idx + 1}</td>
+        <td class="td-center td-seq">${idx + 1}</td>
         <td class="td-center">
           <div class="row-avatar">
             <img
-              src="${staffObj.avatar}"
-              style="transform: scale(${(staffObj.zoom || 100) / 100}); object-position: ${staffObj.posX ?? 50}% ${staffObj.posY ?? 50}%;"
+              src="${avatarSrc}"
+              data-zoom="${staffObj.zoom || 100}"
+              data-posx="${staffObj.posX ?? 50}"
+              data-posy="${staffObj.posY ?? 50}"
+              style="${transformStyle}"
               alt="${escapeHtml(staffObj.name)}"
+              draggable="false"
             >
           </div>
         </td>
@@ -1079,6 +1156,7 @@ function renderTable() {
             contenteditable="true"
             data-row-id="${row.id}"
             data-field="company"
+            onpaste="handlePlainTextPaste(event)"
             onfocus="handleCellClick(${row.id}, 'company')"
             oninput="updateRowFieldLive(${row.id}, 'company', this.innerText)"
             onblur="updateRowField(${row.id}, 'company', this.innerText)"
@@ -1090,6 +1168,7 @@ function renderTable() {
             contenteditable="true"
             data-row-id="${row.id}"
             data-field="district"
+            onpaste="handlePlainTextPaste(event)"
             onfocus="handleCellClick(${row.id}, 'district')"
             oninput="updateRowFieldLive(${row.id}, 'district', this.innerText)"
             onblur="updateRowField(${row.id}, 'district', this.innerText)"
@@ -1101,6 +1180,7 @@ function renderTable() {
             contenteditable="true"
             data-row-id="${row.id}"
             data-field="detail"
+            onpaste="handlePlainTextPaste(event)"
             onfocus="handleCellClick(${row.id}, 'detail')"
             oninput="updateRowFieldLive(${row.id}, 'detail', this.innerText)"
             onblur="updateRowField(${row.id}, 'detail', this.innerText)"
@@ -1118,32 +1198,42 @@ function renderTable() {
               type="button"
               class="row-btn row-btn-color ${hasCustomColor ? "has-custom" : ""}"
               onclick="openRowColorPopover(event, ${row.id})"
-              title="เปลี่ยนสีแถว / ช่องข้อมูล"
-            >🎨</button>
+              title="กำหนดสีแถวหรือช่องข้อมูล"
+            >
+              <svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+            </button>
             <button
               type="button"
-              class="row-btn row-btn-dup"
+              class="row-btn"
               onclick="duplicateRow(${row.id})"
               title="คัดลอกแถวงานนี้"
-            >⧉</button>
+            >
+              <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
             <button
               type="button"
-              class="row-btn row-btn-move"
+              class="row-btn"
               onclick="moveRow(${row.id}, -1)"
               title="เลื่อนแถวขึ้น"
-            >▲</button>
+            >
+              <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
             <button
               type="button"
-              class="row-btn row-btn-move"
+              class="row-btn"
               onclick="moveRow(${row.id}, 1)"
               title="เลื่อนแถวลง"
-            >▼</button>
+            >
+              <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
             <button
               type="button"
               class="row-btn row-btn-del"
               onclick="deleteRow(${row.id})"
               title="ลบแถวงาน"
-            >✕</button>
+            >
+              <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            </button>
           </div>
         </td>
       </tr>
@@ -1198,12 +1288,24 @@ function updateRowType(rowId, val) {
   }
 }
 
+/**
+ * เลื่อนแถวขึ้น/ลงตามรายการที่กำลังแสดงอยู่ (ทำงานถูกต้องแม้เปิดใช้งานตัวกรองอยู่)
+ */
 function moveRow(rowId, dir) {
-  const idx = state.rows.findIndex((r) => r.id === rowId);
-  const newIdx = idx + dir;
-  if (idx < 0 || newIdx < 0 || newIdx >= state.rows.length) return;
-  const item = state.rows.splice(idx, 1)[0];
-  state.rows.splice(newIdx, 0, item);
+  const visible = getFilteredRows();
+  const visIdx = visible.findIndex((r) => r.id === rowId);
+  const targetVisIdx = visIdx + dir;
+  if (visIdx < 0 || targetVisIdx < 0 || targetVisIdx >= visible.length) return;
+
+  const neighborId = visible[targetVisIdx].id;
+  const realIdxA = state.rows.findIndex((r) => r.id === rowId);
+  const realIdxB = state.rows.findIndex((r) => r.id === neighborId);
+  if (realIdxA < 0 || realIdxB < 0) return;
+
+  const temp = state.rows[realIdxA];
+  state.rows[realIdxA] = state.rows[realIdxB];
+  state.rows[realIdxB] = temp;
+
   autoSave(true);
   renderAll();
 }
@@ -1217,7 +1319,7 @@ function duplicateRow(rowId) {
   state.rows.splice(idx + 1, 0, copy);
   autoSave(true);
   renderAll();
-  showToast("⧉ คัดลอกแถวงานเรียบร้อยแล้ว");
+  showToast("คัดลอกแถวงานเรียบร้อยแล้ว");
 }
 
 function deleteRow(rowId) {
@@ -1228,6 +1330,12 @@ function deleteRow(rowId) {
 
 /* Modal เพิ่มแถวงานใหม่ */
 function openAddRowModal() {
+  if (state.staff.length === 0) {
+    showToast("กรุณาเพิ่มบุคลากรอย่างน้อย 1 คนก่อนเพิ่มแถวงาน");
+    openStaffModal(null);
+    return;
+  }
+
   const staffSelect = document.getElementById("addRowStaffSelect");
   const dateInput = document.getElementById("addRowDateInput");
   const companyInput = document.getElementById("addRowCompanyInput");
@@ -1282,7 +1390,7 @@ function confirmAddRow() {
   closeAddRowModal();
   autoSave(true);
   renderAll();
-  showToast("➕ เพิ่มแถวงานใหม่เรียบร้อยแล้ว");
+  showToast("เพิ่มแถวงานใหม่เรียบร้อยแล้ว");
 }
 
 function renderSummary() {
@@ -1298,7 +1406,7 @@ function renderSummary() {
   }).join("");
 
   cardsHtml += `
-    <div class="sum-card" style="background:#f1f5f9;">
+    <div class="sum-card" style="background:#f8fafc;">
       <div class="sum-card-title">จำนวนบุคลากรทั้งหมด</div>
       <div class="sum-card-val">${state.staff.length} คน</div>
     </div>
@@ -1307,7 +1415,7 @@ function renderSummary() {
 }
 
 /* ==========================================================================
-   5. การจัดการข้อมูลบุคลากร + บีบอัดรูปโปรไฟล์อัตโนมัติ (Staff Modal)
+   5. การจัดการข้อมูลบุคลากร + ระบบลากขยับและซูมรูปโปรไฟล์ (Interactive Pan & Zoom)
    ========================================================================== */
 function openStaffModal(idx) {
   editingStaffIndex = idx;
@@ -1325,9 +1433,9 @@ function openStaffModal(idx) {
     title.innerText = "แก้ไขรูปโปรไฟล์ ชื่อ และลำดับบุคลากร";
     nameInput.value = s.name;
     orderInput.value = idx + 1;
-    orderInput.max = state.staff.length;
-    maxSpan.innerText = state.staff.length;
-    tempAvatarData = s.avatar;
+    orderInput.max = Math.max(1, state.staff.length);
+    maxSpan.innerText = Math.max(1, state.staff.length);
+    tempAvatarData = s.avatar || FALLBACK_AVATAR_SVG;
     zInput.value = s.zoom || 100;
     xInput.value = s.posX ?? 50;
     yInput.value = s.posY ?? 50;
@@ -1337,7 +1445,7 @@ function openStaffModal(idx) {
     orderInput.value = state.staff.length + 1;
     orderInput.max = state.staff.length + 1;
     maxSpan.innerText = state.staff.length + 1;
-    tempAvatarData = state.staff[0] ? state.staff[0].avatar : "";
+    tempAvatarData = FALLBACK_AVATAR_SVG;
     zInput.value = 100;
     xInput.value = 50;
     yInput.value = 50;
@@ -1351,7 +1459,14 @@ function closeStaffModal() {
   document.getElementById("staffModal").classList.remove("open");
 }
 
-function compressImageDataUrl(dataUrl, maxDim = 320, quality = 0.85) {
+function resetCropPosition() {
+  document.getElementById("cropZoom").value = 100;
+  document.getElementById("cropX").value = 50;
+  document.getElementById("cropY").value = 50;
+  updateCropPreview();
+}
+
+function compressImageDataUrl(dataUrl, maxDim = 360, quality = 0.88) {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -1381,7 +1496,7 @@ function handleModalPhoto(e) {
   const reader = new FileReader();
   reader.onload = async function (ev) {
     tempAvatarData = await compressImageDataUrl(ev.target.result);
-    updateCropPreview();
+    resetCropPosition();
   };
   reader.readAsDataURL(file);
   e.target.value = "";
@@ -1389,13 +1504,99 @@ function handleModalPhoto(e) {
 
 function updateCropPreview() {
   const img = document.getElementById("modalAvatarPreview");
-  const z = document.getElementById("cropZoom").value;
-  const x = document.getElementById("cropX").value;
-  const y = document.getElementById("cropY").value;
-  img.src = tempAvatarData;
-  img.style.transform = `scale(${z / 100})`;
-  img.style.objectPosition = `${x}% ${y}%`;
+  const z = Number(document.getElementById("cropZoom").value) || 100;
+  const x = Number(document.getElementById("cropX").value);
+  const y = Number(document.getElementById("cropY").value);
+
+  const safeX = Number.isNaN(x) ? 50 : x;
+  const safeY = Number.isNaN(y) ? 50 : y;
+
+  img.src = tempAvatarData || FALLBACK_AVATAR_SVG;
+  img.style.cssText = getAvatarTransformCss(z, safeX, safeY);
+
+  const zValEl = document.getElementById("cropZoomVal");
+  const xValEl = document.getElementById("cropXVal");
+  const yValEl = document.getElementById("cropYVal");
+  if (zValEl) zValEl.textContent = `${Math.round(z)}%`;
+  if (xValEl) {
+    const dx = Math.round(safeX - 50);
+    xValEl.textContent = dx > 0 ? `+${dx}` : `${dx}`;
+  }
+  if (yValEl) {
+    const dy = Math.round(safeY - 50);
+    yValEl.textContent = dy > 0 ? `+${dy}` : `${dy}`;
+  }
 }
+
+/* รองรับการคลิกค้างลากรูปในวงกลมตัวอย่างโดยตรง + หมุนลูกกลิ้งเมาส์เพื่อซูม */
+(function setupInteractiveAvatarPanZoom() {
+  const circle = document.getElementById("previewCircle");
+  if (!circle) return;
+
+  let isPanning = false;
+  let startClientX = 0;
+  let startClientY = 0;
+  let startPosX = 50;
+  let startPosY = 50;
+
+  circle.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    isPanning = true;
+    startClientX = e.clientX;
+    startClientY = e.clientY;
+    startPosX = Number(document.getElementById("cropX").value) || 50;
+    startPosY = Number(document.getElementById("cropY").value) || 50;
+    circle.classList.add("dragging-pan");
+    if (circle.setPointerCapture) {
+      circle.setPointerCapture(e.pointerId);
+    }
+  });
+
+  circle.addEventListener("pointermove", (e) => {
+    if (!isPanning) return;
+    const rect = circle.getBoundingClientRect();
+    const width = rect.width || 118;
+    const height = rect.height || 118;
+
+    // แปลงระยะพิกเซลที่ลากเป็นค่า 0..100 อย่างนุ่มนวลตามทิศเมาส์
+    const deltaXPercent = ((e.clientX - startClientX) / (width * 0.85)) * 100;
+    const deltaYPercent = ((e.clientY - startClientY) / (height * 0.85)) * 100;
+
+    const nextX = Math.max(0, Math.min(100, Math.round(startPosX + deltaXPercent)));
+    const nextY = Math.max(0, Math.min(100, Math.round(startPosY + deltaYPercent)));
+
+    document.getElementById("cropX").value = nextX;
+    document.getElementById("cropY").value = nextY;
+    updateCropPreview();
+  });
+
+  const endPan = (e) => {
+    if (!isPanning) return;
+    isPanning = false;
+    circle.classList.remove("dragging-pan");
+    if (e && circle.releasePointerCapture) {
+      try {
+        circle.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+    }
+  };
+
+  circle.addEventListener("pointerup", endPan);
+  circle.addEventListener("pointercancel", endPan);
+
+  circle.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const zInput = document.getElementById("cropZoom");
+      const curZ = Number(zInput.value) || 100;
+      const step = e.deltaY < 0 ? 6 : -6;
+      zInput.value = Math.max(80, Math.min(240, curZ + step));
+      updateCropPreview();
+    },
+    { passive: false }
+  );
+})();
 
 function saveStaffModal() {
   const name = document.getElementById("modalStaffName").value.trim() || "เจ้าหน้าที่ใหม่";
@@ -1410,7 +1611,7 @@ function saveStaffModal() {
   if (editingStaffIndex !== null && state.staff[editingStaffIndex]) {
     const s = state.staff.splice(editingStaffIndex, 1)[0];
     s.name = name;
-    s.avatar = tempAvatarData;
+    s.avatar = tempAvatarData || FALLBACK_AVATAR_SVG;
     s.zoom = zoom;
     s.posX = safeX;
     s.posY = safeY;
@@ -1422,7 +1623,7 @@ function saveStaffModal() {
     const newStaff = {
       id: newId,
       name,
-      avatar: tempAvatarData,
+      avatar: tempAvatarData || FALLBACK_AVATAR_SVG,
       zoom,
       posX: safeX,
       posY: safeY
@@ -1445,7 +1646,7 @@ function saveStaffModal() {
   closeStaffModal();
   autoSave(true);
   renderAll();
-  showToast("👤 บันทึกและซิงค์ข้อมูลบุคลากรเรียบร้อยแล้ว");
+  showToast("บันทึกข้อมูลบุคลากรเรียบร้อยแล้ว");
 }
 
 function deleteStaff(idx) {
@@ -1461,7 +1662,7 @@ function deleteStaff(idx) {
 }
 
 /* ==========================================================================
-   6. การจัดการประเภทงาน (Job Types Modal)
+   6. การจัดการประเภทงาน (แก้ไขชื่อ, เปลี่ยนสี และลบได้อย่างปลอดภัย)
    ========================================================================== */
 function openTypeModal() {
   renderTypeList();
@@ -1475,20 +1676,57 @@ function closeTypeModal() {
 function renderTypeList() {
   const list = document.getElementById("typeList");
   list.innerHTML = state.jobTypes.map((t, i) => `
-    <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:${t.color}; border-radius:8px; margin-bottom:6px; border:1px solid rgba(0,0,0,0.12);">
-      <span style="font-weight:700; color:#0f172a;">${escapeHtml(t.name)}</span>
+    <div class="type-item-row" style="background:${t.color};">
+      <input
+        type="text"
+        class="type-name-input"
+        value="${escapeHtml(t.name)}"
+        onblur="renameJobType(${i}, this.value)"
+        title="คลิกเพื่อแก้ไขชื่อประเภทงาน"
+      >
       <div style="display:flex; align-items:center; gap:6px;">
         <input
           type="color"
           value="${t.color}"
           onchange="changeTypeColor(${i}, this.value)"
-          style="width:32px; height:26px; border:1px solid rgba(0,0,0,0.2); border-radius:4px; cursor:pointer; background:#fff;"
+          style="width:32px; height:26px; border:1px solid rgba(15,23,42,0.18); border-radius:5px; padding:1px; cursor:pointer; background:#fff;"
           title="เปลี่ยนสีประเภทงาน"
         >
-        ${state.jobTypes.length > 1 ? `<button class="btn btn-red" style="padding:3px 8px; font-size:11px;" onclick="deleteJobType(${i})">ลบ</button>` : ""}
+        ${state.jobTypes.length > 1 ? `
+          <button type="button" class="btn btn-danger-soft" style="padding:4px 9px; font-size:11.5px;" onclick="deleteJobType(${i})">
+            ลบ
+          </button>
+        ` : ""}
       </div>
     </div>
   `).join("");
+}
+
+function renameJobType(idx, rawNewName) {
+  const target = state.jobTypes[idx];
+  if (!target) return;
+  const newName = rawNewName.trim();
+  if (!newName || newName === target.name) {
+    renderTypeList();
+    return;
+  }
+  if (state.jobTypes.some((t, i) => i !== idx && t.name === newName)) {
+    showToast("มีชื่อประเภทงานนี้อยู่แล้ว");
+    renderTypeList();
+    return;
+  }
+
+  const oldName = target.name;
+  target.name = newName;
+  state.rows.forEach((r) => {
+    if (r.type === oldName) r.type = newName;
+  });
+  if (state.filter === oldName) {
+    state.filter = newName;
+  }
+  autoSave(true);
+  renderTypeList();
+  renderAll();
 }
 
 function addJobType() {
@@ -1499,7 +1737,7 @@ function addJobType() {
   if (!name) return;
 
   if (state.jobTypes.some((t) => t.name === name)) {
-    showToast("⚠️ มีชื่อประเภทงานนี้อยู่แล้ว");
+    showToast("มีชื่อประเภทงานนี้อยู่แล้ว");
     return;
   }
 
@@ -1520,8 +1758,23 @@ function changeTypeColor(idx, color) {
 
 function deleteJobType(idx) {
   if (state.jobTypes.length <= 1) return;
+  const target = state.jobTypes[idx];
+  if (!target) return;
+
+  const affectedRows = state.rows.filter((r) => r.type === target.name);
+  const fallbackType = state.jobTypes.find((_, i) => i !== idx);
+
+  if (affectedRows.length > 0 && fallbackType) {
+    if (!confirm(`มีรายการงาน ${affectedRows.length} แถวใช้ประเภท "${target.name}" อยู่ ระบบจะเปลี่ยนแถวเหล่านั้นเป็น "${fallbackType.name}" ยืนยันการลบหรือไม่?`)) {
+      return;
+    }
+    affectedRows.forEach((r) => {
+      r.type = fallbackType.name;
+    });
+  }
+
   state.jobTypes.splice(idx, 1);
-  if (state.filter !== "ALL" && !state.jobTypes.some((t) => t.name === state.filter)) {
+  if (state.filter === target.name) {
     state.filter = "ALL";
   }
   autoSave(true);
@@ -1530,7 +1783,7 @@ function deleteJobType(idx) {
 }
 
 /* ==========================================================================
-   7. การนำเข้าและส่งออกข้อมูล (JSON & PNG Export)
+   7. การนำเข้าและส่งออกข้อมูล + เรนเดอร์รูปโปรไฟล์คมชัดสำหรับ Export PNG
    ========================================================================== */
 function exportJSON() {
   flushPendingEditsBeforeUnload();
@@ -1540,7 +1793,7 @@ function exportJSON() {
   a.download = "Service_Schedule_Backup.json";
   a.click();
   URL.revokeObjectURL(a.href);
-  showToast("📤 ส่งออกไฟล์ JSON สำเร็จ");
+  showToast("ส่งออกไฟล์ JSON สำเร็จ");
 }
 
 function importJSON(e) {
@@ -1555,16 +1808,90 @@ function importJSON(e) {
         autoSave(true);
         renderAll();
         syncBatchDatePicker();
-        showToast("📥 นำเข้าและซิงค์ข้อมูลขึ้นออนไลน์สำเร็จ");
+        showToast("นำเข้าและซิงค์ข้อมูลขึ้นออนไลน์สำเร็จ");
       } else {
         alert("รูปแบบไฟล์ JSON ไม่ถูกต้อง");
       }
-    } catch (err) {
+    } catch (_) {
       alert("ไม่สามารถอ่านไฟล์ JSON ได้");
     }
   };
   reader.readAsText(file);
   e.target.value = "";
+}
+
+/**
+ * วาดรูปโปรไฟล์ที่ซูมและเลื่อนตำแหน่งแล้วลงบน Canvas ชั่วคราวก่อนจับภาพด้วย html2canvas
+ * เพื่อให้ไฟล์ PNG ที่ Export ออกมามีตำแหน่งและสัดส่วนรูปตรงกับหน้าจอ 100%
+ */
+function bakeCroppedAvatarForExport(imgSrc, zoom = 100, posX = 50, posY = 50, size = 180) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, size, size);
+
+      const safeZoom = (Number(zoom) || 100) / 100;
+      const txPx = (((Number(posX) ?? 50) - 50) * 0.85 * size) / 100;
+      const tyPx = (((Number(posY) ?? 50) - 50) * 0.85 * size) / 100;
+
+      // คำนวณขนาดแบบ object-fit: cover ในกรอบจัตุรัส size x size
+      const iw = img.naturalWidth || size;
+      const ih = img.naturalHeight || size;
+      const coverRatio = Math.max(size / iw, size / ih);
+      const drawW = iw * coverRatio;
+      const drawH = ih * coverRatio;
+
+      ctx.save();
+      ctx.translate(size / 2 + txPx, size / 2 + tyPx);
+      ctx.scale(safeZoom, safeZoom);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(imgSrc);
+    img.src = imgSrc;
+  });
+}
+
+async function prepareBoardAvatarsForCapture(board) {
+  const imgs = Array.from(board.querySelectorAll(".avatar-wrap img, .row-avatar img"));
+  const backups = [];
+
+  await Promise.all(
+    imgs.map(async (imgEl) => {
+      const origSrc = imgEl.getAttribute("src");
+      const origStyle = imgEl.getAttribute("style") || "";
+      const z = Number(imgEl.getAttribute("data-zoom")) || 100;
+      const px = Number(imgEl.getAttribute("data-posx"));
+      const py = Number(imgEl.getAttribute("data-posy"));
+
+      backups.push({ imgEl, origSrc, origStyle });
+      const bakedUrl = await bakeCroppedAvatarForExport(
+        origSrc,
+        z,
+        Number.isNaN(px) ? 50 : px,
+        Number.isNaN(py) ? 50 : py,
+        180
+      );
+      imgEl.src = bakedUrl;
+      imgEl.style.transform = "none";
+    })
+  );
+
+  return () => {
+    backups.forEach(({ imgEl, origSrc, origStyle }) => {
+      imgEl.setAttribute("src", origSrc);
+      imgEl.setAttribute("style", origStyle);
+    });
+  };
 }
 
 function exportImage() {
@@ -1574,24 +1901,27 @@ function exportImage() {
   const bgColor = (state.tableColors && state.tableColors.boardBg) || "#ffffff";
   board.classList.add("exporting");
 
-  const runCapture = () => {
-    html2canvas(board, {
-      scale: 2,
-      useCORS: true,
-      backgroundColor: bgColor
-    })
-      .then((canvas) => {
-        board.classList.remove("exporting");
-        const link = document.createElement("a");
-        link.download = "Service_Schedule_TMS_TMC.png";
-        link.href = canvas.toDataURL("image/png");
-        link.click();
-        showToast("🖼️ บันทึกรูปภาพตาราง (PNG) เรียบร้อยแล้ว");
-      })
-      .catch(() => {
-        board.classList.remove("exporting");
-        alert("ไม่สามารถสร้างรูปภาพได้ กรุณากดปุ่ม พิมพ์ / PDF แทน");
+  const runCapture = async () => {
+    let restoreAvatars = () => {};
+    try {
+      restoreAvatars = await prepareBoardAvatarsForCapture(board);
+      const canvas = await html2canvas(board, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: bgColor
       });
+      restoreAvatars();
+      board.classList.remove("exporting");
+      const link = document.createElement("a");
+      link.download = "Service_Schedule_TMS_TMC.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      showToast("บันทึกรูปภาพตาราง (PNG) เรียบร้อยแล้ว");
+    } catch (_) {
+      restoreAvatars();
+      board.classList.remove("exporting");
+      alert("ไม่สามารถสร้างรูปภาพได้ กรุณากดปุ่ม พิมพ์ / PDF แทน");
+    }
   };
 
   if (typeof html2canvas !== "undefined") {

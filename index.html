@@ -8,44 +8,55 @@
 </head>
 <body>
 
-  <!-- แถบเครื่องมือหลัก (Main Toolbar) -->
+  <!-- แถบเครื่องมือหลัก (Minimal Luxury Toolbar) -->
   <header class="toolbar">
     <div class="toolbar-group">
-      <button type="button" class="btn btn-blue" onclick="openStaffModal(null)">
-        👤+ เพิ่มบุคลากร
+      <button type="button" class="btn btn-primary" onclick="openStaffModal(null)">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+        เพิ่มบุคลากร
       </button>
-      <button type="button" class="btn btn-teal" onclick="openAddRowModal()">
-        ➕ เพิ่มแถวงาน
+      <button type="button" class="btn btn-secondary" onclick="openAddRowModal()">
+        <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        เพิ่มแถวงาน
       </button>
-      <button type="button" class="btn btn-purple" onclick="openTypeModal()">
-        🏷️ จัดการประเภทงาน
+      <button type="button" class="btn btn-secondary" onclick="openTypeModal()">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        ประเภทงาน
       </button>
-      <button type="button" class="btn btn-indigo" onclick="openTableColorModal()">
-        🎨 เปลี่ยนสีตาราง
+      <button type="button" class="btn btn-secondary" onclick="openTableColorModal()">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+        ตั้งค่าสีตาราง
       </button>
     </div>
 
     <div class="toolbar-group">
-      <span class="save-status-badge" id="saveStatusBadge" title="ระบบบันทึกทุกการแก้ไขลงเครื่องโดยอัตโนมัติ">
-        ✓ บันทึกอัตโนมัติพร้อมใช้งาน
+      <span class="save-status-badge" id="saveStatusBadge" title="ระบบซิงค์และบันทึกข้อมูลอัตโนมัติ">
+        <span class="status-dot"></span>
+        <span id="saveStatusText">ซิงค์ข้อมูลอัตโนมัติ</span>
       </span>
-      <button type="button" class="btn btn-green" onclick="saveLocal(true)">
-        💾 บันทึกทันที
+
+      <div class="toolbar-divider"></div>
+
+      <button type="button" class="btn btn-secondary" onclick="saveLocal(true)">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        บันทึก
       </button>
-      <button type="button" class="btn btn-orange" onclick="exportImage()">
-        🖼️ Export รูปภาพ (PNG)
+      <button type="button" class="btn btn-accent" onclick="exportImage()">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        บันทึกรูป PNG
       </button>
-      <button type="button" class="btn btn-slate" onclick="window.print()">
-        🖨️ พิมพ์ / PDF
+      <button type="button" class="btn btn-secondary" onclick="window.print()">
+        <svg class="icon" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        พิมพ์ / PDF
       </button>
-      <button type="button" class="btn btn-slate" onclick="exportJSON()">
-        📤 Export JSON
+      <button type="button" class="btn btn-secondary" onclick="exportJSON()">
+        ส่งออก JSON
       </button>
-      <button type="button" class="btn btn-slate" onclick="document.getElementById('importJsonInput').click()">
-        📥 Import JSON
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('importJsonInput').click()">
+        นำเข้า JSON
       </button>
-      <button type="button" class="btn btn-outline" onclick="resetAllData()" title="คืนค่าเริ่มต้นทั้งหมด">
-        ↺ รีเซ็ต
+      <button type="button" class="btn btn-ghost" onclick="resetAllData()" title="คืนค่าเริ่มต้นทั้งหมด">
+        รีเซ็ต
       </button>
       <input
         type="file"
@@ -57,13 +68,13 @@
     </div>
   </header>
 
-  <!-- แถบตัวกรอง ค้นหา และปฏิทินตั้งวันที่ด่วน (Sub-Toolbar) -->
+  <!-- แถบตัวกรอง ค้นหา และปฏิทินตั้งวันที่ด่วน -->
   <section class="sub-toolbar" aria-label="ตัวกรองและเครื่องมือด่วน">
     <div class="filter-bar" id="filterBar"></div>
 
     <div class="quick-tools">
       <div class="quick-input-group">
-        <span>📅</span>
+        <span class="quick-input-label">วันที่ทุกแถว</span>
         <input
           type="date"
           id="batchDateInput"
@@ -71,28 +82,33 @@
           aria-label="เลือกวันที่สำหรับทุกแถว"
           onclick="openNativeDatePicker(this)"
         >
-        <button type="button" class="btn btn-blue" style="padding: 5px 10px; font-size: 12px;" onclick="applyDateToAllRows()">
-          ตั้งวันที่ทุกแถว
+        <button type="button" class="btn btn-primary quick-apply-btn" onclick="applyDateToAllRows()">
+          นำไปใช้
         </button>
       </div>
 
-      <input
-        type="search"
-        id="searchInput"
-        class="search-input"
-        placeholder="🔍 ค้นหาชื่อ / บริษัท / งาน..."
-        oninput="handleSearch(this.value)"
-      >
+      <div class="search-wrap">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="ค้นหาชื่อ บริษัท หรือรายละเอียดงาน..."
+          oninput="handleSearch(this.value)"
+        >
+      </div>
     </div>
   </section>
 
-  <!-- กระดานตารางงานหลักสำหรับแสดงผลและ Export (Main Capture Board) -->
+  <!-- กระดานตารางงานหลักสำหรับแสดงผลและ Export -->
   <main id="capture-board">
     <div class="board-header">
       <div
         class="board-title"
         id="boardTitle"
         contenteditable="true"
+        onkeydown="handleTitleKeydown(event)"
+        onpaste="handlePlainTextPaste(event)"
         oninput="updateBoardTitleLive(this.innerText)"
         onblur="updateBoardTitle(this.innerText)"
       >ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</div>
@@ -106,15 +122,15 @@
       <table>
         <thead>
           <tr>
-            <th style="width: 46px;">ลำดับ</th>
-            <th style="width: 54px;">รูป</th>
-            <th style="width: 125px;">เจ้าหน้าที่</th>
-            <th style="width: 138px;">วันที่</th>
-            <th style="width: 210px;">ชื่อบริษัท / สถานที่</th>
-            <th style="width: 140px;">อำเภอ / จังหวัด</th>
+            <th style="width: 48px;">ลำดับ</th>
+            <th style="width: 56px;">รูป</th>
+            <th style="width: 128px;">เจ้าหน้าที่</th>
+            <th style="width: 142px;">วันที่</th>
+            <th style="width: 215px;">ชื่อบริษัท / สถานที่</th>
+            <th style="width: 145px;">อำเภอ / จังหวัด</th>
             <th>รายละเอียด</th>
-            <th style="width: 150px;">ประเภทงาน</th>
-            <th class="no-export" style="width: 122px;">จัดการ</th>
+            <th style="width: 152px;">ประเภทงาน</th>
+            <th class="no-export" style="width: 148px;">จัดการ</th>
           </tr>
         </thead>
         <tbody id="scheduleBody"></tbody>
@@ -131,8 +147,10 @@
   <!-- Popover: เปลี่ยนสีรายแถว / รายช่องข้อมูลโดยตรงบนตาราง -->
   <div class="color-popover" id="rowColorPopover">
     <div class="popover-header">
-      <span>🎨 เปลี่ยนสีในตาราง</span>
-      <button type="button" class="popover-close" onclick="closeRowColorPopover()">✕</button>
+      <span>กำหนดสีในตาราง</span>
+      <button type="button" class="popover-close" onclick="closeRowColorPopover()" aria-label="ปิด">
+        <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
 
     <div class="target-tabs">
@@ -145,7 +163,7 @@
     </div>
 
     <div class="cell-col-selector" id="cellColSelectorWrap">
-      <select id="popoverCellCol" class="form-control" style="padding: 5px 8px; font-size: 12.5px;" onchange="renderPopoverControls()">
+      <select id="popoverCellCol" class="form-control" style="padding: 6px 8px; font-size: 12.5px;" onchange="renderPopoverControls()">
         <option value="staff">ช่อง: เจ้าหน้าที่</option>
         <option value="date">ช่อง: วันที่</option>
         <option value="company">ช่อง: ชื่อบริษัท / สถานที่</option>
@@ -158,7 +176,7 @@
     <div class="swatch-grid" id="popoverSwatches"></div>
 
     <div class="custom-picker-row">
-      <span>กำหนดสีเอง:</span>
+      <span>เลือกเฉดสีเอง</span>
       <input
         type="color"
         id="popoverCustomColor"
@@ -169,20 +187,22 @@
 
     <button
       type="button"
-      class="btn btn-outline"
-      style="width: 100%; justify-content: center; font-size: 12px;"
+      class="btn btn-secondary"
+      style="width: 100%; font-size: 12px;"
       onclick="clearRowOrCellColor()"
     >
-      ↺ ล้างสีพิเศษ (ใช้สีมาตรฐาน)
+      คืนค่าสีมาตรฐาน
     </button>
   </div>
 
-  <!-- Modal: เพิ่มแถวงานใหม่ (เลือกบุคลากรและวันที่จากปฏิทิน) -->
-  <div class="modal-backdrop" id="addRowModal">
+  <!-- Modal: เพิ่มแถวงานใหม่ -->
+  <div class="modal-backdrop" id="addRowModal" onclick="handleBackdropClick(event, 'addRowModal')">
     <div class="modal">
       <h3>
-        <span>➕ เพิ่มแถวงานใหม่</span>
-        <button type="button" class="popover-close" onclick="closeAddRowModal()">✕</button>
+        <span>เพิ่มแถวงานใหม่</span>
+        <button type="button" class="popover-close" onclick="closeAddRowModal()" aria-label="ปิด">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </h3>
 
       <div class="form-row-2">
@@ -224,36 +244,38 @@
 
       <div class="modal-footer">
         <div class="modal-footer-right">
-          <button type="button" class="btn btn-slate" onclick="closeAddRowModal()">ยกเลิก</button>
-          <button type="button" class="btn btn-green" onclick="confirmAddRow()">เพิ่มแถวงาน</button>
+          <button type="button" class="btn btn-secondary" onclick="closeAddRowModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="confirmAddRow()">เพิ่มแถวงาน</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal: ตั้งค่าสีตารางและธีม (Table Color Customizer) -->
-  <div class="modal-backdrop" id="tableColorModal">
+  <!-- Modal: ตั้งค่าสีตารางและธีม -->
+  <div class="modal-backdrop" id="tableColorModal" onclick="handleBackdropClick(event, 'tableColorModal')">
     <div class="modal modal-lg">
       <h3>
-        <span>🎨 ตั้งค่าสีตารางและธีม (Table Colors)</span>
-        <button type="button" class="popover-close" onclick="closeTableColorModal()">✕</button>
+        <span>ตั้งค่าสีตารางและธีม</span>
+        <button type="button" class="popover-close" onclick="closeTableColorModal()" aria-label="ปิด">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </h3>
 
-      <div class="modal-section-title">1. เลือกธีมสีตารางสำเร็จรูป (Quick Themes)</div>
+      <div class="modal-section-title">ธีมสีสำเร็จรูป</div>
       <div class="theme-grid" id="themePresetGrid"></div>
 
-      <div class="modal-section-title">2. รูปแบบการลงสีแถวในตาราง (Row Coloring Mode)</div>
+      <div class="modal-section-title">รูปแบบสีพื้นหลังแถวในตาราง</div>
       <div class="mode-radio-group" id="rowModeGroup"></div>
 
       <div class="color-controls-grid" id="modeByTypeOptions"></div>
 
       <div class="color-controls-grid" id="modeStripedOptions" style="display: none;">
         <label class="color-field">
-          <span>สีแถวคี่ (แถวที่ 1, 3, 5...)</span>
+          <span>สีแถวคี่ (1, 3, 5...)</span>
           <input type="color" id="tcOddRowBg" value="#ffffff" oninput="updateTableColorSetting('oddRowBg', this.value)">
         </label>
         <label class="color-field">
-          <span>สีแถวคู่ (แถวที่ 2, 4, 6...)</span>
+          <span>สีแถวคู่ (2, 4, 6...)</span>
           <input type="color" id="tcEvenRowBg" value="#f1f5f9" oninput="updateTableColorSetting('evenRowBg', this.value)">
         </label>
       </div>
@@ -265,7 +287,7 @@
         </label>
       </div>
 
-      <div class="modal-section-title">3. ปรับแต่งสีส่วนประกอบตารางแบบละเอียด</div>
+      <div class="modal-section-title">ปรับแต่งสีส่วนประกอบตาราง</div>
       <div class="color-controls-grid">
         <label class="color-field">
           <span>พื้นหลังหัวตาราง</span>
@@ -277,11 +299,11 @@
         </label>
         <label class="color-field">
           <span>เส้นกรอบนอกตาราง</span>
-          <input type="color" id="tcOuterBorder" value="#94a3b8" oninput="updateTableColorSetting('outerBorderColor', this.value)">
+          <input type="color" id="tcOuterBorder" value="#cbd5e1" oninput="updateTableColorSetting('outerBorderColor', this.value)">
         </label>
         <label class="color-field">
           <span>เส้นแบ่งช่องในตาราง</span>
-          <input type="color" id="tcBorderColor" value="#cbd5e1" oninput="updateTableColorSetting('borderColor', this.value)">
+          <input type="color" id="tcBorderColor" value="#e2e8f0" oninput="updateTableColorSetting('borderColor', this.value)">
         </label>
         <label class="color-field">
           <span>สีตัวอักษรในตาราง</span>
@@ -315,15 +337,15 @@
 
       <div class="modal-footer">
         <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-outline" onclick="resetTableColors()">
-            ↺ คืนค่าธีมเริ่มต้น
+          <button type="button" class="btn btn-secondary" onclick="resetTableColors()">
+            คืนค่าธีมมาตรฐาน
           </button>
-          <button type="button" class="btn btn-outline" onclick="clearAllCustomRowColors()">
-            🧹 ล้างสีพิเศษรายแถว
+          <button type="button" class="btn btn-secondary" onclick="clearAllCustomRowColors()">
+            ล้างสีพิเศษรายแถว
           </button>
         </div>
         <div class="modal-footer-right">
-          <button type="button" class="btn btn-green" onclick="closeTableColorModal()">
+          <button type="button" class="btn btn-primary" onclick="closeTableColorModal()">
             เสร็จสิ้น
           </button>
         </div>
@@ -332,17 +354,23 @@
   </div>
 
   <!-- Modal: แก้ไข / เพิ่มข้อมูลบุคลากรและรูปโปรไฟล์ -->
-  <div class="modal-backdrop" id="staffModal">
+  <div class="modal-backdrop" id="staffModal" onclick="handleBackdropClick(event, 'staffModal')">
     <div class="modal">
-      <h3 id="staffModalTitle">แก้ไขข้อมูลบุคลากรและรูปโปรไฟล์</h3>
+      <h3>
+        <span id="staffModalTitle">แก้ไขข้อมูลบุคลากรและรูปโปรไฟล์</span>
+        <button type="button" class="popover-close" onclick="closeStaffModal()" aria-label="ปิด">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </h3>
 
-      <div class="preview-circle">
-        <img id="modalAvatarPreview" src="" alt="ตัวอย่างรูปโปรไฟล์">
-      </div>
-
-      <div class="form-group" style="text-align: center;">
-        <button type="button" class="btn btn-blue" onclick="document.getElementById('modalPhotoInput').click()">
-          📷 เลือกรูปโปรไฟล์ใหม่
+      <div class="avatar-editor-box">
+        <div class="preview-circle" id="previewCircle" title="คลิกค้างแล้วลากเพื่อขยับตำแหน่งรูปภาพ">
+          <img id="modalAvatarPreview" src="" alt="ตัวอย่างรูปโปรไฟล์" draggable="false">
+        </div>
+        <p class="crop-hint">ลากรูปในวงกลมเพื่อจัดตำแหน่ง หรือปรับด้วยแถบเลื่อนด้านล่าง</p>
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('modalPhotoInput').click()">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          อัปโหลดรูปโปรไฟล์ใหม่
         </button>
         <input
           type="file"
@@ -353,88 +381,106 @@
         >
       </div>
 
-      <div class="form-group">
-        <label for="modalStaffName">ชื่อเจ้าหน้าที่ (แสดงใต้รูปโปรไฟล์และในตาราง)</label>
-        <input
-          type="text"
-          id="modalStaffName"
-          class="form-control"
-          placeholder="ระบุชื่อเจ้าหน้าที่"
-        >
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="modalStaffName">ชื่อเจ้าหน้าที่</label>
+          <input
+            type="text"
+            id="modalStaffName"
+            class="form-control"
+            placeholder="ระบุชื่อเจ้าหน้าที่"
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="modalStaffOrder">ลำดับที่แสดง (1 - <span id="maxOrderSpan">12</span>)</label>
+          <input
+            type="number"
+            id="modalStaffOrder"
+            class="form-control"
+            min="1"
+          >
+        </div>
       </div>
 
-      <div class="form-group">
-        <label for="modalStaffOrder">ตำแหน่งลำดับที่ (1 - <span id="maxOrderSpan">12</span>)</label>
-        <input
-          type="number"
-          id="modalStaffOrder"
-          class="form-control"
-          min="1"
-        >
-      </div>
-
-      <div class="form-group">
-        <label>ปรับตำแหน่งรูปในกรอบวงกลม (ซูม / ซ้าย-ขวา / ขึ้น-ลง)</label>
-        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; font-size: 12px;">
-          <div>
-            ซูม:
-            <input type="range" id="cropZoom" min="80" max="200" value="100" style="width: 100%;" oninput="updateCropPreview()">
+      <div class="form-group" style="margin-bottom: 4px;">
+        <div class="crop-controls-header">
+          <label>ปรับขนาดและตำแหน่งรูปภาพ</label>
+          <button type="button" class="btn-link-reset" onclick="resetCropPosition()">
+            คืนค่ากึ่งกลาง
+          </button>
+        </div>
+        <div class="crop-sliders-grid">
+          <div class="crop-slider-item">
+            <div class="crop-slider-top">
+              <span>ขยาย</span>
+              <span class="crop-val" id="cropZoomVal">100%</span>
+            </div>
+            <input type="range" id="cropZoom" min="80" max="240" value="100" oninput="updateCropPreview()">
           </div>
-          <div>
-            ซ้าย-ขวา:
-            <input type="range" id="cropX" min="0" max="100" value="50" style="width: 100%;" oninput="updateCropPreview()">
+          <div class="crop-slider-item">
+            <div class="crop-slider-top">
+              <span>ซ้าย-ขวา</span>
+              <span class="crop-val" id="cropXVal">0</span>
+            </div>
+            <input type="range" id="cropX" min="0" max="100" value="50" oninput="updateCropPreview()">
           </div>
-          <div>
-            ขึ้น-ลง:
-            <input type="range" id="cropY" min="0" max="100" value="50" style="width: 100%;" oninput="updateCropPreview()">
+          <div class="crop-slider-item">
+            <div class="crop-slider-top">
+              <span>ขึ้น-ลง</span>
+              <span class="crop-val" id="cropYVal">0</span>
+            </div>
+            <input type="range" id="cropY" min="0" max="100" value="50" oninput="updateCropPreview()">
           </div>
         </div>
       </div>
 
       <div class="modal-footer">
         <div class="modal-footer-right">
-          <button type="button" class="btn btn-slate" onclick="closeStaffModal()">ยกเลิก</button>
-          <button type="button" class="btn btn-green" onclick="saveStaffModal()">บันทึกการเปลี่ยนแปลง</button>
+          <button type="button" class="btn btn-secondary" onclick="closeStaffModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="saveStaffModal()">บันทึกการเปลี่ยนแปลง</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- Modal: จัดการประเภทงานและสีแถว -->
-  <div class="modal-backdrop" id="typeModal">
+  <div class="modal-backdrop" id="typeModal" onclick="handleBackdropClick(event, 'typeModal')">
     <div class="modal">
       <h3>
-        <span>🏷️ จัดการประเภทงานและสีแถว</span>
-        <button type="button" class="popover-close" onclick="closeTypeModal()">✕</button>
+        <span>จัดการประเภทงานและสีประจำหมวด</span>
+        <button type="button" class="popover-close" onclick="closeTypeModal()" aria-label="ปิด">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </h3>
 
-      <div id="typeList" style="max-height: 240px; overflow-y: auto; margin-bottom: 12px;"></div>
+      <div id="typeList" style="max-height: 250px; overflow-y: auto; margin-bottom: 14px;"></div>
 
       <div style="display: flex; gap: 8px; align-items: center;">
         <input
           type="text"
           id="newTypeName"
           class="form-control"
-          placeholder="ชื่อประเภทงานใหม่..."
+          placeholder="ระบุชื่อประเภทงานใหม่..."
         >
         <input
           type="color"
           id="newTypeColor"
           value="#dbeafe"
-          style="width: 48px; height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; cursor: pointer; background: #fff;"
+          style="width: 44px; height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 2px; cursor: pointer; background: #fff;"
         >
-        <button type="button" class="btn btn-blue" onclick="addJobType()">เพิ่ม</button>
+        <button type="button" class="btn btn-primary" onclick="addJobType()">เพิ่ม</button>
       </div>
 
       <div class="modal-footer">
         <div class="modal-footer-right">
-          <button type="button" class="btn btn-slate" onclick="closeTypeModal()">ปิด</button>
+          <button type="button" class="btn btn-secondary" onclick="closeTypeModal()">เสร็จสิ้น</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- พื้นที่แจ้งเตือน (Toast Notifications) -->
+  <!-- พื้นที่แจ้งเตือน -->
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Scripts -->
