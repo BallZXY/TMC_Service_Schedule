@@ -14,7 +14,7 @@
       <button type="button" class="btn btn-blue" onclick="openStaffModal(null)">
         👤+ เพิ่มบุคลากร
       </button>
-      <button type="button" class="btn btn-teal" onclick="addRow()">
+      <button type="button" class="btn btn-teal" onclick="openAddRowModal()">
         ➕ เพิ่มแถวงาน
       </button>
       <button type="button" class="btn btn-purple" onclick="openTypeModal()">
@@ -26,8 +26,11 @@
     </div>
 
     <div class="toolbar-group">
+      <span class="save-status-badge" id="saveStatusBadge" title="ระบบบันทึกทุกการแก้ไขลงเครื่องโดยอัตโนมัติ">
+        ✓ บันทึกอัตโนมัติพร้อมใช้งาน
+      </span>
       <button type="button" class="btn btn-green" onclick="saveLocal(true)">
-        💾 บันทึกในเครื่อง
+        💾 บันทึกทันที
       </button>
       <button type="button" class="btn btn-orange" onclick="exportImage()">
         🖼️ Export รูปภาพ (PNG)
@@ -54,7 +57,7 @@
     </div>
   </header>
 
-  <!-- แถบตัวกรอง ค้นหา และตั้งวันที่ด่วน (Sub-Toolbar) -->
+  <!-- แถบตัวกรอง ค้นหา และปฏิทินตั้งวันที่ด่วน (Sub-Toolbar) -->
   <section class="sub-toolbar" aria-label="ตัวกรองและเครื่องมือด่วน">
     <div class="filter-bar" id="filterBar"></div>
 
@@ -62,10 +65,11 @@
       <div class="quick-input-group">
         <span>📅</span>
         <input
-          type="text"
+          type="date"
           id="batchDateInput"
-          placeholder="เช่น 30 Nov 26"
-          aria-label="ระบุวันที่สำหรับทุกแถว"
+          class="quick-date-picker"
+          aria-label="เลือกวันที่สำหรับทุกแถว"
+          onclick="openNativeDatePicker(this)"
         >
         <button type="button" class="btn btn-blue" style="padding: 5px 10px; font-size: 12px;" onclick="applyDateToAllRows()">
           ตั้งวันที่ทุกแถว
@@ -89,6 +93,7 @@
         class="board-title"
         id="boardTitle"
         contenteditable="true"
+        oninput="updateBoardTitleLive(this.innerText)"
         onblur="updateBoardTitle(this.innerText)"
       >ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</div>
     </div>
@@ -103,10 +108,10 @@
           <tr>
             <th style="width: 46px;">ลำดับ</th>
             <th style="width: 54px;">รูป</th>
-            <th style="width: 135px;">เจ้าหน้าที่</th>
-            <th style="width: 98px;">วันที่</th>
-            <th style="width: 215px;">ชื่อบริษัท / สถานที่</th>
-            <th style="width: 145px;">อำเภอ / จังหวัด</th>
+            <th style="width: 125px;">เจ้าหน้าที่</th>
+            <th style="width: 138px;">วันที่</th>
+            <th style="width: 210px;">ชื่อบริษัท / สถานที่</th>
+            <th style="width: 140px;">อำเภอ / จังหวัด</th>
             <th>รายละเอียด</th>
             <th style="width: 150px;">ประเภทงาน</th>
             <th class="no-export" style="width: 122px;">จัดการ</th>
@@ -170,6 +175,60 @@
     >
       ↺ ล้างสีพิเศษ (ใช้สีมาตรฐาน)
     </button>
+  </div>
+
+  <!-- Modal: เพิ่มแถวงานใหม่ (เลือกบุคลากรและวันที่จากปฏิทิน) -->
+  <div class="modal-backdrop" id="addRowModal">
+    <div class="modal">
+      <h3>
+        <span>➕ เพิ่มแถวงานใหม่</span>
+        <button type="button" class="popover-close" onclick="closeAddRowModal()">✕</button>
+      </h3>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="addRowStaffSelect">เจ้าหน้าที่</label>
+          <select id="addRowStaffSelect" class="form-control"></select>
+        </div>
+        <div class="form-group">
+          <label for="addRowDateInput">วันที่ปฏิบัติงาน</label>
+          <input
+            type="date"
+            id="addRowDateInput"
+            class="form-control"
+            onclick="openNativeDatePicker(this)"
+          >
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="addRowCompanyInput">ชื่อบริษัท / สถานที่</label>
+          <input type="text" id="addRowCompanyInput" class="form-control" value="TMC">
+        </div>
+        <div class="form-group">
+          <label for="addRowDistrictInput">อำเภอ / จังหวัด</label>
+          <input type="text" id="addRowDistrictInput" class="form-control" value="-">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="addRowDetailInput">รายละเอียดงาน</label>
+        <input type="text" id="addRowDetailInput" class="form-control" placeholder="เช่น CAL, ออก Cert., ทำ CP">
+      </div>
+
+      <div class="form-group">
+        <label for="addRowTypeSelect">ประเภทงาน</label>
+        <select id="addRowTypeSelect" class="form-control"></select>
+      </div>
+
+      <div class="modal-footer">
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-slate" onclick="closeAddRowModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-green" onclick="confirmAddRow()">เพิ่มแถวงาน</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Modal: ตั้งค่าสีตารางและธีม (Table Color Customizer) -->

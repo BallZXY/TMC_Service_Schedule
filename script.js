@@ -1,23 +1,112 @@
 /**
  * ระบบจัดการตารางการทำงานบุคคล On Site & In Lab (TMS/TMC)
- * รองรับการจัดการบุคลากร, ตารางงาน, การเปลี่ยนสีตาราง/แถว/ช่องข้อมูล และ Export PNG / PDF / JSON
+ * - ล็อกชื่อบุคลากรในตาราง (แก้ไขได้เฉพาะที่การ์ดโปรไฟล์ด้านบน)
+ * - ช่องวันที่เป็นปฏิทินให้เลือก (Date Picker)
+ * - บันทึกข้อมูลอัตโนมัติแบบเรียลไทม์ทุกการแก้ไข (Dual Storage: localStorage + IndexedDB)
  */
 
 const STORAGE_KEY = "tms_tmc_schedule_v14";
+const IDB_NAME = "TmcServiceScheduleDB";
+const IDB_STORE = "schedule_state";
+const IDB_KEY = "latest";
+
+const MONTHS_SHORT = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+];
 
 function cloneData(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
-let state = {
-  title: "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
-  staff: cloneData(DEFAULT_STAFF),
-  rows: cloneData(DEFAULT_ROWS),
-  jobTypes: cloneData(DEFAULT_TYPES),
-  tableColors: cloneData(DEFAULT_TABLE_COLORS),
-  filter: "ALL"
-};
+function getTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
+/**
+ * แปลงรูปแบบวันที่ใดๆ (เช่น "30 Nov 26", "2026-11-30", "30/11/2026") ให้เป็น YYYY-MM-DD สำหรับ <input type="date">
+ */
+function toIsoDate(rawDate) {
+  if (!rawDate) return getTodayIso();
+  const str = String(rawDate).trim();
+
+  // รูปแบบ YYYY-MM-DD อยู่แล้ว
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return str;
+  }
+
+  // รูปแบบ DD MMM YY หรือ DD MMM YYYY (เช่น "30 Nov 26")
+  const dmyText = str.match(/^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{2,4})$/);
+  if (dmyText) {
+    const day = String(parseInt(dmyText[1], 10)).padStart(2, "0");
+    const monPrefix = dmyText[2].slice(0, 3).toLowerCase();
+    const monIdx = MONTHS_SHORT.findIndex((m) => m.toLowerCase() === monPrefix);
+    let yearNum = parseInt(dmyText[3], 10);
+    if (yearNum < 100) yearNum += 2000;
+    if (monIdx >= 0) {
+      const month = String(monIdx + 1).padStart(2, "0");
+      return `${yearNum}-${month}-${day}`;
+    }
+  }
+
+  // รูปแบบ DD/MM/YYYY
+  const slashMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (slashMatch) {
+    const day = String(parseInt(slashMatch[1], 10)).padStart(2, "0");
+    const month = String(parseInt(slashMatch[2], 10)).padStart(2, "0");
+    let yearNum = parseInt(slashMatch[3], 10);
+    if (yearNum > 2400) yearNum -= 543; // รองรับ พ.ศ.
+    if (yearNum < 100) yearNum += 2000;
+    return `${yearNum}-${month}-${day}`;
+  }
+
+  return getTodayIso();
+}
+
+/**
+ * แปลง YYYY-MM-DD ให้เป็นข้อความกะทัดรัด เช่น "30 Nov 26" สำหรับการพิมพ์/Export และเก็บในข้อมูล
+ */
+function formatDisplayDate(dateVal) {
+  const iso = toIsoDate(dateVal);
+  const parts = iso.split("-");
+  if (parts.length !== 3) return String(dateVal || "");
+  const yearShort = parts[0].slice(-2);
+  const monthIdx = parseInt(parts[1], 10) - 1;
+  const dayNum = parseInt(parts[2], 10);
+  const monName = MONTHS_SHORT[monthIdx] || parts[1];
+  return `${String(dayNum).padStart(2, "0")} ${monName} ${yearShort}`;
+}
+
+function openNativeDatePicker(inputEl) {
+  if (inputEl && typeof inputEl.showPicker === "function") {
+    try {
+      inputEl.showPicker();
+    } catch (_) {
+      // บางเบราว์เซอร์อาจไม่อนุญาตหากโฟกัสซ้อนกัน ให้ทำงานตามปกติ
+    }
+  }
+}
+
+/* ==========================================================================
+   1. ระบบจัดการสถานะและบันทึกข้อมูลถาวร (Real-Time Persistent Storage)
+   ========================================================================== */
+function createDefaultState() {
+  return {
+    title: "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
+    staff: cloneData(DEFAULT_STAFF),
+    rows: cloneData(DEFAULT_ROWS),
+    jobTypes: cloneData(DEFAULT_TYPES),
+    tableColors: cloneData(DEFAULT_TABLE_COLORS),
+    filter: "ALL",
+    updatedAt: 0
+  };
+}
+
+let state = createDefaultState();
 let searchQuery = "";
 let editingStaffIndex = null;
 let tempAvatarData = "";
@@ -28,28 +117,109 @@ let activePopoverRowId = null;
 let popoverTargetMode = "row"; // 'row' | 'cell'
 let selectedCellInfo = { rowId: null, colKey: "detail" };
 
-/* ==========================================================================
-   1. การโหลดและบันทึกข้อมูล (State Persistence)
-   ========================================================================== */
-function loadSavedState() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && Array.isArray(parsed.staff) && Array.isArray(parsed.rows)) {
-        state = {
-          title: parsed.title || "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
-          staff: parsed.staff,
-          rows: parsed.rows,
-          jobTypes: Array.isArray(parsed.jobTypes) && parsed.jobTypes.length > 0
-            ? parsed.jobTypes
-            : cloneData(DEFAULT_TYPES),
-          tableColors: {
-            ...cloneData(DEFAULT_TABLE_COLORS),
-            ...(parsed.tableColors || {})
-          },
-          filter: "ALL"
+function normalizeLoadedState(parsed) {
+  if (!parsed || !Array.isArray(parsed.staff) || !Array.isArray(parsed.rows)) {
+    return null;
+  }
+  return {
+    title: parsed.title || "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
+    staff: parsed.staff,
+    rows: parsed.rows,
+    jobTypes: Array.isArray(parsed.jobTypes) && parsed.jobTypes.length > 0
+      ? parsed.jobTypes
+      : cloneData(DEFAULT_TYPES),
+    tableColors: {
+      ...cloneData(DEFAULT_TABLE_COLORS),
+      ...(parsed.tableColors || {})
+    },
+    filter: "ALL",
+    updatedAt: Number(parsed.updatedAt) || 0
+  };
+}
+
+// IndexedDB Helper สำหรับสำรองข้อมูลกรณีรูปโปรไฟล์เยอะหรือเกินโควตา localStorage
+function openScheduleIDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB not supported"));
+      return;
+    }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function saveToIDB(snapshot) {
+  openScheduleIDB()
+    .then((db) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(snapshot, IDB_KEY);
+      tx.oncomplete = () => db.close();
+    })
+    .catch(() => {});
+}
+
+function loadFromIDB() {
+  return openScheduleIDB().then(
+    (db) =>
+      new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const getReq = tx.objectStore(IDB_STORE).get(IDB_KEY);
+        getReq.onsuccess = () => {
+          db.close();
+          resolve(getReq.result || null);
         };
+        getReq.onerror = () => {
+          db.close();
+          resolve(null);
+        };
+      })
+  );
+}
+
+function updateSaveBadge() {
+  const badge = document.getElementById("saveStatusBadge");
+  if (!badge) return;
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString("th-TH", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit"
+  });
+  badge.textContent = `✓ บันทึกล่าสุดอัตโนมัติ (${timeStr})`;
+}
+
+/**
+ * บันทึกข้อมูลชุดล่าสุดทันทีทุกครั้งที่มีการแก้ไข
+ */
+function autoSave() {
+  state.updatedAt = Date.now();
+  const snapshot = cloneData(state);
+
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+  } catch (err) {
+    console.warn("localStorage quota warning, relying on IndexedDB mirror:", err);
+  }
+
+  saveToIDB(snapshot);
+  updateSaveBadge();
+}
+
+function loadSavedStateSync() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const normalized = normalizeLoadedState(JSON.parse(raw));
+      if (normalized) {
+        state = normalized;
       }
     }
   } catch (err) {
@@ -57,42 +227,85 @@ function loadSavedState() {
   }
 }
 
-function autoSave() {
+async function syncNewestFromIDB() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {
-    console.warn("Auto-save failed:", err);
-  }
+    const idbData = await loadFromIDB();
+    const normalizedIdb = normalizeLoadedState(idbData);
+    if (normalizedIdb && normalizedIdb.updatedAt > (state.updatedAt || 0)) {
+      state = normalizedIdb;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {}
+      renderAll();
+      syncBatchDatePicker();
+    }
+  } catch (_) {}
 }
 
 function saveLocal(showNotification = true) {
   const titleEl = document.getElementById("boardTitle");
-  if (titleEl) {
-    state.title = titleEl.innerText.trim() || state.title;
+  if (titleEl && titleEl.innerText.trim()) {
+    state.title = titleEl.innerText.trim();
   }
   autoSave();
   if (showNotification) {
-    showToast("💾 บันทึกข้อมูลตารางและตั้งค่าสีลงในเบราว์เซอร์เรียบร้อยแล้ว");
+    showToast("💾 บันทึกข้อมูลชุดล่าสุดเรียบร้อยแล้ว");
   }
 }
 
+// บันทึกซ้ำก่อนปิดแท็บหรือรีเฟรชหน้าเว็บเสมอ เพื่อไม่ให้ตกหล่นแม้ยังไม่ได้คลิกออกจากช่องพิมพ์
+function flushPendingEditsBeforeUnload() {
+  const titleEl = document.getElementById("boardTitle");
+  if (titleEl && titleEl.innerText.trim()) {
+    state.title = titleEl.innerText.trim();
+  }
+  const active = document.activeElement;
+  if (active && active.classList && active.classList.contains("editable-cell")) {
+    const rowId = Number(active.getAttribute("data-row-id"));
+    const field = active.getAttribute("data-field");
+    if (rowId && field) {
+      const row = state.rows.find((r) => r.id === rowId);
+      if (row) {
+        row[field] = active.innerText.trim();
+      }
+    }
+  }
+  autoSave();
+}
+
+window.addEventListener("beforeunload", flushPendingEditsBeforeUnload);
+window.addEventListener("pagehide", flushPendingEditsBeforeUnload);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    flushPendingEditsBeforeUnload();
+  }
+});
+
+// ซิงค์ข้อมูลอัตโนมัติหากเปิดหลายแท็บพร้อมกัน
+window.addEventListener("storage", (e) => {
+  if (e.key === STORAGE_KEY && e.newValue) {
+    try {
+      const incoming = normalizeLoadedState(JSON.parse(e.newValue));
+      if (incoming && incoming.updatedAt > (state.updatedAt || 0)) {
+        state = incoming;
+        renderAll();
+        syncBatchDatePicker();
+      }
+    } catch (_) {}
+  }
+});
+
 function resetAllData() {
-  if (!confirm("ต้องการคืนค่าข้อมูลตารางและสีทั้งหมดกลับเป็นค่าเริ่มต้นหรือไม่?")) {
+  if (!confirm("ต้องการล้างข้อมูลที่แก้ไขไว้ และคืนค่าตารางเริ่มต้นทั้งหมดหรือไม่?")) {
     return;
   }
-  state = {
-    title: "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
-    staff: cloneData(DEFAULT_STAFF),
-    rows: cloneData(DEFAULT_ROWS),
-    jobTypes: cloneData(DEFAULT_TYPES),
-    tableColors: cloneData(DEFAULT_TABLE_COLORS),
-    filter: "ALL"
-  };
+  state = createDefaultState();
   searchQuery = "";
   const searchInput = document.getElementById("searchInput");
   if (searchInput) searchInput.value = "";
   autoSave();
   renderAll();
+  syncBatchDatePicker();
   showToast("↺ คืนค่าข้อมูลและสีเริ่มต้นเรียบร้อยแล้ว");
 }
 
@@ -105,7 +318,7 @@ function showToast(message) {
   container.appendChild(toast);
   setTimeout(() => {
     toast.remove();
-  }, 2800);
+  }, 2600);
 }
 
 /* ==========================================================================
@@ -167,7 +380,6 @@ function closeTableColorModal() {
 function renderTableColorModalControls() {
   const tc = state.tableColors;
 
-  // 1. Render Theme Presets
   const presetGrid = document.getElementById("themePresetGrid");
   presetGrid.innerHTML = TABLE_THEME_PRESETS.map((preset) => {
     const isActive = tc.themeId === preset.id;
@@ -182,7 +394,6 @@ function renderTableColorModalControls() {
     `;
   }).join("");
 
-  // 2. Sync Color Inputs
   const fieldMap = {
     tcHeaderBg: tc.headerBg,
     tcHeaderText: tc.headerText,
@@ -205,7 +416,6 @@ function renderTableColorModalControls() {
     if (el && val) el.value = val;
   });
 
-  // 3. Row Mode Pills & Sub-options
   const modes = [
     { id: "byType", label: "🏷️ แยกสีตามประเภทงาน" },
     { id: "striped", label: "🦓 สลับสีแถวคู่-คี่" },
@@ -221,7 +431,6 @@ function renderTableColorModalControls() {
   document.getElementById("modeStripedOptions").style.display = tc.rowColorMode === "striped" ? "grid" : "none";
   document.getElementById("modeUniformOptions").style.display = tc.rowColorMode === "uniform" ? "grid" : "none";
 
-  // Render Job Type quick color pickers inside Table Color Modal
   document.getElementById("modeByTypeOptions").innerHTML = state.jobTypes.map((t, idx) => `
     <label class="color-field">
       <span>${escapeHtml(t.name)}</span>
@@ -294,7 +503,7 @@ function clearAllCustomRowColors() {
   });
   renderTable();
   autoSave();
-  showToast("ล้างสีพิเศษรายแถวและรายช่องทั้งหมดแล้ว");
+  showToast("🧹 ล้างสีพิเศษรายแถวและรายช่องทั้งหมดแล้ว");
 }
 
 /* ==========================================================================
@@ -311,7 +520,6 @@ function openRowColorPopover(event, rowId) {
   const row = state.rows.find((r) => r.id === rowId);
   if (!row) return;
 
-  // ถ้าผู้ใช้เพิ่งคลิกช่องในแถวนี้ ให้ซิงค์คอลัมน์ในตัวเลือก
   const colSelect = document.getElementById("popoverCellCol");
   if (selectedCellInfo.rowId === rowId && selectedCellInfo.colKey) {
     colSelect.value = selectedCellInfo.colKey;
@@ -320,7 +528,6 @@ function openRowColorPopover(event, rowId) {
   renderPopoverControls();
   popover.classList.add("open");
 
-  // คำนวณตำแหน่งแสดง Popover ไม่ให้ล้นหน้าจอ
   const btnRect = event.currentTarget.getBoundingClientRect();
   const popWidth = 270;
   const popHeight = 290;
@@ -424,7 +631,6 @@ function clearRowOrCellColor() {
   autoSave();
 }
 
-// ปิด Popover เมื่อคลิกพื้นที่ว่างข้างนอก
 document.addEventListener("click", (e) => {
   const popover = document.getElementById("rowColorPopover");
   if (!popover || !popover.classList.contains("open")) return;
@@ -444,10 +650,20 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function syncBatchDatePicker() {
+  const batchInput = document.getElementById("batchDateInput");
+  if (!batchInput) return;
+  if (state.rows.length > 0 && state.rows[0].date) {
+    batchInput.value = toIsoDate(state.rows[0].date);
+  } else if (!batchInput.value) {
+    batchInput.value = getTodayIso();
+  }
+}
+
 function renderAll() {
   applyTableColorsToDOM();
   const boardTitle = document.getElementById("boardTitle");
-  if (boardTitle) {
+  if (boardTitle && document.activeElement !== boardTitle) {
     boardTitle.innerText = state.title;
   }
   renderFilterBar();
@@ -456,11 +672,22 @@ function renderAll() {
   renderSummary();
 }
 
+function updateBoardTitleLive(newTitle) {
+  const cleaned = newTitle.trim();
+  if (cleaned) {
+    state.title = cleaned;
+    autoSave();
+  }
+}
+
 function updateBoardTitle(newTitle) {
   const cleaned = newTitle.trim();
   if (cleaned) {
     state.title = cleaned;
     autoSave();
+  } else {
+    const boardTitle = document.getElementById("boardTitle");
+    if (boardTitle) boardTitle.innerText = state.title;
   }
 }
 
@@ -497,18 +724,19 @@ function handleSearch(query) {
 
 function applyDateToAllRows() {
   const input = document.getElementById("batchDateInput");
-  const newDate = input ? input.value.trim() : "";
-  if (!newDate) {
-    showToast("⚠️ กรุณาระบุวันที่ที่ต้องการตั้งค่าให้ทุกแถวก่อน");
-    if (input) input.focus();
+  const isoVal = input ? input.value : "";
+  if (!isoVal) {
+    showToast("⚠️ กรุณาเลือกวันที่จากปฏิทินก่อน");
+    if (input) openNativeDatePicker(input);
     return;
   }
+  const formatted = formatDisplayDate(isoVal);
   state.rows.forEach((r) => {
-    r.date = newDate;
+    r.date = formatted;
   });
   renderTable();
   autoSave();
-  showToast(`📅 อัปเดตวันที่ทุกแถวเป็น "${newDate}" เรียบร้อยแล้ว`);
+  showToast(`📅 ตั้งค่าวันที่ทุกแถวเป็น "${formatted}" เรียบร้อยแล้ว`);
 }
 
 function renderStaffStrip() {
@@ -632,9 +860,8 @@ function renderTable() {
     const cc = row.cellColors || {};
     const hasCustomColor = Boolean(row.customColor || (row.cellColors && Object.keys(row.cellColors).length > 0));
 
-    const staffOptionsHtml = state.staff.map((s) => `
-      <option value="${s.id}" ${s.id === staffObj.id ? "selected" : ""}>${escapeHtml(s.name)}</option>
-    `).join("");
+    const isoDate = toIsoDate(row.date);
+    const displayDate = formatDisplayDate(isoDate);
 
     const typeOptionsHtml = state.jobTypes.map((t) => `
       <option value="${escapeHtml(t.name)}" ${t.name === row.type ? "selected" : ""}>${escapeHtml(t.name)}</option>
@@ -646,7 +873,7 @@ function renderTable() {
       <tr style="background-color:${bg};">
         <td class="td-center td-bold">${idx + 1}</td>
         <td class="td-center">
-          <div class="row-avatar" onclick="openStaffModal(${staffIdx >= 0 ? staffIdx : 0})" title="คลิกเพื่อแก้ไขข้อมูลบุคลากร">
+          <div class="row-avatar">
             <img
               src="${staffObj.avatar}"
               style="transform: scale(${(staffObj.zoom || 100) / 100}); object-position: ${staffObj.posX ?? 50}% ${staffObj.posY ?? 50}%;"
@@ -655,22 +882,51 @@ function renderTable() {
           </div>
         </td>
         <td class="td-bold" ${cellStyle("staff")} onclick="handleCellClick(${row.id}, 'staff')">
-          <select class="staff-select" onchange="updateRowStaff(${row.id}, this.value)" title="เลือกเจ้าหน้าที่รับผิดชอบงาน">
-            ${staffOptionsHtml}
-          </select>
-          <span class="staff-name-export">${escapeHtml(staffObj.name)}</span>
+          <span class="staff-name-readonly">${escapeHtml(staffObj.name)}</span>
         </td>
         <td class="td-center" ${cellStyle("date")} onclick="handleCellClick(${row.id}, 'date')">
-          <div class="editable-cell" contenteditable="true" onfocus="handleCellClick(${row.id}, 'date')" onblur="updateRowField(${row.id}, 'date', this.innerText)">${escapeHtml(row.date)}</div>
+          <input
+            type="date"
+            class="date-picker-cell"
+            value="${isoDate}"
+            onclick="openNativeDatePicker(this)"
+            oninput="updateRowDate(${row.id}, this.value, this)"
+            onchange="updateRowDate(${row.id}, this.value, this)"
+          >
+          <span class="date-badge-export">${escapeHtml(displayDate)}</span>
         </td>
         <td ${cellStyle("company")} onclick="handleCellClick(${row.id}, 'company')">
-          <div class="editable-cell" contenteditable="true" onfocus="handleCellClick(${row.id}, 'company')" onblur="updateRowField(${row.id}, 'company', this.innerText)">${escapeHtml(row.company)}</div>
+          <div
+            class="editable-cell"
+            contenteditable="true"
+            data-row-id="${row.id}"
+            data-field="company"
+            onfocus="handleCellClick(${row.id}, 'company')"
+            oninput="updateRowFieldLive(${row.id}, 'company', this.innerText)"
+            onblur="updateRowField(${row.id}, 'company', this.innerText)"
+          >${escapeHtml(row.company)}</div>
         </td>
         <td class="td-center" ${cellStyle("district")} onclick="handleCellClick(${row.id}, 'district')">
-          <div class="editable-cell" contenteditable="true" onfocus="handleCellClick(${row.id}, 'district')" onblur="updateRowField(${row.id}, 'district', this.innerText)">${escapeHtml(row.district)}</div>
+          <div
+            class="editable-cell"
+            contenteditable="true"
+            data-row-id="${row.id}"
+            data-field="district"
+            onfocus="handleCellClick(${row.id}, 'district')"
+            oninput="updateRowFieldLive(${row.id}, 'district', this.innerText)"
+            onblur="updateRowField(${row.id}, 'district', this.innerText)"
+          >${escapeHtml(row.district)}</div>
         </td>
         <td ${cellStyle("detail")} onclick="handleCellClick(${row.id}, 'detail')">
-          <div class="editable-cell" contenteditable="true" onfocus="handleCellClick(${row.id}, 'detail')" onblur="updateRowField(${row.id}, 'detail', this.innerText)">${escapeHtml(row.detail)}</div>
+          <div
+            class="editable-cell"
+            contenteditable="true"
+            data-row-id="${row.id}"
+            data-field="detail"
+            onfocus="handleCellClick(${row.id}, 'detail')"
+            oninput="updateRowFieldLive(${row.id}, 'detail', this.innerText)"
+            onblur="updateRowField(${row.id}, 'detail', this.innerText)"
+          >${escapeHtml(row.detail)}</div>
         </td>
         <td class="td-center" ${cellStyle("type")} onclick="handleCellClick(${row.id}, 'type')">
           <select class="type-select" onchange="updateRowType(${row.id}, this.value)">
@@ -717,13 +973,24 @@ function renderTable() {
   }).join("");
 }
 
-function updateRowStaff(rowId, staffIdStr) {
+function updateRowDate(rowId, isoValue, inputEl) {
+  if (!isoValue) return;
   const row = state.rows.find((r) => r.id === rowId);
-  const staffId = Number(staffIdStr);
-  if (row && !Number.isNaN(staffId)) {
-    row.staffId = staffId;
+  if (row) {
+    const formatted = formatDisplayDate(isoValue);
+    row.date = formatted;
+    if (inputEl && inputEl.nextElementSibling) {
+      inputEl.nextElementSibling.textContent = formatted;
+    }
     autoSave();
-    renderTable();
+  }
+}
+
+function updateRowFieldLive(rowId, field, val) {
+  const row = state.rows.find((r) => r.id === rowId);
+  if (row) {
+    row[field] = val.trim();
+    autoSave();
   }
 }
 
@@ -772,22 +1039,60 @@ function deleteRow(rowId) {
   renderAll();
 }
 
-function addRow() {
-  const defaultStaff = state.staff[0] || { id: 1 };
-  const sampleDate = state.rows.length > 0 ? state.rows[state.rows.length - 1].date : "30 Nov 26";
+/* Modal เพิ่มแถวงานใหม่ */
+function openAddRowModal() {
+  const staffSelect = document.getElementById("addRowStaffSelect");
+  const dateInput = document.getElementById("addRowDateInput");
+  const companyInput = document.getElementById("addRowCompanyInput");
+  const districtInput = document.getElementById("addRowDistrictInput");
+  const detailInput = document.getElementById("addRowDetailInput");
+  const typeSelect = document.getElementById("addRowTypeSelect");
+
+  staffSelect.innerHTML = state.staff.map((s) => `
+    <option value="${s.id}">${escapeHtml(s.name)}</option>
+  `).join("");
+
+  const sampleDate = state.rows.length > 0 ? toIsoDate(state.rows[state.rows.length - 1].date) : getTodayIso();
+  dateInput.value = sampleDate;
+  companyInput.value = "TMC";
+  districtInput.value = "-";
+  detailInput.value = "";
+
   const chosenType = state.filter !== "ALL"
     ? state.filter
     : (state.jobTypes[0] ? state.jobTypes[0].name : "In Lab");
 
+  typeSelect.innerHTML = state.jobTypes.map((t) => `
+    <option value="${escapeHtml(t.name)}" ${t.name === chosenType ? "selected" : ""}>${escapeHtml(t.name)}</option>
+  `).join("");
+
+  document.getElementById("addRowModal").classList.add("open");
+}
+
+function closeAddRowModal() {
+  document.getElementById("addRowModal").classList.remove("open");
+}
+
+function confirmAddRow() {
+  const staffId = Number(document.getElementById("addRowStaffSelect").value) || (state.staff[0] && state.staff[0].id) || 1;
+  const isoDate = document.getElementById("addRowDateInput").value || getTodayIso();
+  const company = document.getElementById("addRowCompanyInput").value.trim() || "TMC";
+  const district = document.getElementById("addRowDistrictInput").value.trim() || "-";
+  const detail = document.getElementById("addRowDetailInput").value.trim() || "รายละเอียดงาน...";
+  const type = document.getElementById("addRowTypeSelect").value || (state.jobTypes[0] ? state.jobTypes[0].name : "In Lab");
+
   state.rows.push({
     id: Date.now(),
-    staffId: defaultStaff.id,
-    date: sampleDate,
-    company: "TMC",
-    district: "-",
-    detail: "รายละเอียดงาน...",
-    type: chosenType
+    staffId,
+    date: formatDisplayDate(isoDate),
+    company,
+    district,
+    detail,
+    type
   });
+
+  syncRowOrderWithStaff();
+  closeAddRowModal();
   autoSave();
   renderAll();
   showToast("➕ เพิ่มแถวงานใหม่เรียบร้อยแล้ว");
@@ -815,7 +1120,7 @@ function renderSummary() {
 }
 
 /* ==========================================================================
-   5. การจัดการข้อมูลบุคลากร (Staff Modal)
+   5. การจัดการข้อมูลบุคลากร + บีบอัดรูปโปรไฟล์อัตโนมัติ (Staff Modal)
    ========================================================================== */
 function openStaffModal(idx) {
   editingStaffIndex = idx;
@@ -859,12 +1164,39 @@ function closeStaffModal() {
   document.getElementById("staffModal").classList.remove("open");
 }
 
+/**
+ * ย่อขนาดรูปโปรไฟล์ให้เหมาะสม (สูงสุด 320px) เพื่อบันทึกใน localStorage ได้ไม่จำกัดครั้ง
+ */
+function compressImageDataUrl(dataUrl, maxDim = 320, quality = 0.85) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 function handleModalPhoto(e) {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = function (ev) {
-    tempAvatarData = ev.target.result;
+  reader.onload = async function (ev) {
+    tempAvatarData = await compressImageDataUrl(ev.target.result);
     updateCropPreview();
   };
   reader.readAsDataURL(file);
@@ -912,7 +1244,7 @@ function saveStaffModal() {
       posY: safeY
     };
     const insertIdx = Math.max(0, Math.min(state.staff.length, targetOrder - 1));
-    const defaultDate = state.rows.length > 0 ? state.rows[0].date : "30 Nov 26";
+    const defaultDate = state.rows.length > 0 ? state.rows[0].date : formatDisplayDate(getTodayIso());
     state.staff.splice(insertIdx, 0, newStaff);
     state.rows.splice(insertIdx, 0, {
       id: newId + 1,
@@ -1017,9 +1349,7 @@ function deleteJobType(idx) {
    7. การนำเข้าและส่งออกข้อมูล (JSON & PNG Export)
    ========================================================================== */
 function exportJSON() {
-  const titleEl = document.getElementById("boardTitle");
-  if (titleEl) state.title = titleEl.innerText.trim() || state.title;
-
+  flushPendingEditsBeforeUnload();
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1035,24 +1365,13 @@ function importJSON(e) {
   const reader = new FileReader();
   reader.onload = function (ev) {
     try {
-      const parsed = JSON.parse(ev.target.result);
-      if (parsed && Array.isArray(parsed.staff) && Array.isArray(parsed.rows)) {
-        state = {
-          title: parsed.title || "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
-          staff: parsed.staff,
-          rows: parsed.rows,
-          jobTypes: Array.isArray(parsed.jobTypes) && parsed.jobTypes.length > 0
-            ? parsed.jobTypes
-            : cloneData(DEFAULT_TYPES),
-          tableColors: {
-            ...cloneData(DEFAULT_TABLE_COLORS),
-            ...(parsed.tableColors || {})
-          },
-          filter: "ALL"
-        };
+      const normalized = normalizeLoadedState(JSON.parse(ev.target.result));
+      if (normalized) {
+        state = normalized;
         autoSave();
         renderAll();
-        showToast("📥 นำเข้าข้อมูลตารางสำเร็จ");
+        syncBatchDatePicker();
+        showToast("📥 นำเข้าและบันทึกข้อมูลตารางสำเร็จ");
       } else {
         alert("รูปแบบไฟล์ JSON ไม่ถูกต้อง");
       }
@@ -1065,6 +1384,7 @@ function importJSON(e) {
 }
 
 function exportImage() {
+  flushPendingEditsBeforeUnload();
   closeRowColorPopover();
   const board = document.getElementById("capture-board");
   const bgColor = (state.tableColors && state.tableColors.boardBg) || "#ffffff";
@@ -1107,5 +1427,7 @@ function exportImage() {
 /* ==========================================================================
    8. เริ่มต้นการทำงาน (Initialize)
    ========================================================================== */
-loadSavedState();
+loadSavedStateSync();
 renderAll();
+syncBatchDatePicker();
+syncNewestFromIDB();

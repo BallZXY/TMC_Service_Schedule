@@ -33,7 +33,7 @@ body {
    2. Top Toolbar & Quick Controls
    ========================================================================== */
 .toolbar {
-  max-width: 1340px;
+  max-width: 1360px;
   margin: 0 auto 12px auto;
   background: #ffffff;
   padding: 12px 16px;
@@ -52,6 +52,26 @@ body {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+.save-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 20px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  white-space: nowrap;
+}
+
+.save-status-badge.saving {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
 }
 
 .btn {
@@ -123,7 +143,7 @@ body {
 
 /* Sub-toolbar: Filter Chips, Search & Batch Date */
 .sub-toolbar {
-  max-width: 1340px;
+  max-width: 1360px;
   margin: 0 auto 12px auto;
   display: flex;
   flex-wrap: wrap;
@@ -186,18 +206,20 @@ body {
   background: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  padding: 2px 4px 2px 10px;
+  padding: 3px 4px 3px 10px;
   gap: 6px;
   font-size: 13px;
 }
 
-.quick-input-group input {
+.quick-date-picker {
   border: none;
   outline: none;
   font-size: 13px;
-  width: 110px;
+  font-weight: 600;
   color: #1e293b;
   background: transparent;
+  cursor: pointer;
+  padding: 2px 4px;
 }
 
 .search-input {
@@ -219,7 +241,7 @@ body {
    3. Main Exportable Schedule Board
    ========================================================================== */
 #capture-board {
-  max-width: 1340px;
+  max-width: 1360px;
   margin: 0 auto;
   background: var(--board-bg);
   border-radius: 16px;
@@ -426,7 +448,6 @@ tbody tr:hover td {
   overflow: hidden;
   margin: 0 auto;
   background: #ffffff;
-  cursor: pointer;
 }
 
 .row-avatar img {
@@ -436,28 +457,44 @@ tbody tr:hover td {
   display: block;
 }
 
-/* Staff Select inside Row */
-.staff-select {
+/* Read-only Staff Name inside Table */
+.staff-name-readonly {
+  display: inline-block;
+  font-weight: 700;
+  padding: 2px 4px;
+  user-select: text;
+}
+
+/* Calendar Date Picker inside Table */
+.date-picker-cell {
   width: 100%;
   padding: 4px 6px;
   border-radius: 6px;
-  border: 1px solid rgba(148, 163, 184, 0.7);
-  font-size: 13.5px;
-  font-weight: 700;
-  color: inherit;
-  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.75);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-}
-
-.staff-select:focus {
   outline: none;
-  border-color: #2563eb;
-  background: #ffffff;
+  text-align: center;
 }
 
-.staff-name-export {
+.date-picker-cell:hover {
+  background: #ffffff;
+  border-color: #64748b;
+}
+
+.date-picker-cell:focus {
+  background: #ffffff;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+}
+
+.date-badge-export {
   display: none;
-  font-weight: 700;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* Editable Cells */
@@ -476,10 +513,6 @@ tbody tr:hover td {
 .editable-cell:focus {
   background: rgba(255, 255, 255, 0.92);
   box-shadow: 0 0 0 2px #2563eb;
-}
-
-.cell-selected-ring {
-  box-shadow: inset 0 0 0 2px #4f46e5;
 }
 
 /* Job Type Select */
@@ -728,7 +761,7 @@ tbody tr:hover td {
 }
 
 /* ==========================================================================
-   8. Modals (Staff, Job Types, Table Color Customizer)
+   8. Modals (Staff, Add Row, Job Types, Table Color Customizer)
    ========================================================================== */
 .modal-backdrop {
   display: none;
@@ -789,6 +822,12 @@ tbody tr:hover td {
   font-weight: 700;
   margin-bottom: 4px;
   color: #334155;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
 .form-control {
@@ -983,17 +1022,13 @@ tbody tr:hover td {
 }
 
 .exporting .type-select,
-.exporting .staff-select {
+.exporting .date-picker-cell {
   display: none !important;
 }
 
 .exporting .type-badge-export,
-.exporting .staff-name-export {
+.exporting .date-badge-export {
   display: inline-block !important;
-}
-
-.exporting .cell-selected-ring {
-  box-shadow: none !important;
 }
 
 @media print {
@@ -1014,12 +1049,12 @@ tbody tr:hover td {
   }
 
   .type-select,
-  .staff-select {
+  .date-picker-cell {
     display: none !important;
   }
 
   .type-badge-export,
-  .staff-name-export {
+  .date-badge-export {
     display: inline-block !important;
   }
 
