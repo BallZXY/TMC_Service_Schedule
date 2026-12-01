@@ -63,7 +63,7 @@ const TEXT_SIZE_PRESETS = {
 
 const DEFAULT_TABLE_SETTINGS = {
   textSize: "m",
-  reportViewMode: "individual" // 'individual' | 'grouped'
+  showSummary: true
 };
 
 const FALLBACK_AVATAR_SVG =
@@ -626,14 +626,10 @@ function applyTableTypographyToDOM() {
     if (board) board.style.setProperty(k, v);
   });
 
-  // ซิงค์สถานะปุ่ม S / M / L / XL บนแถบเครื่องมือและใน Modal
+  // ซิงค์สถานะปุ่ม S / M / L / XL บนแถบเครื่องมือ
   ["s", "m", "l", "xl"].forEach((k) => {
     const btn = document.getElementById(`fontBtn${k.toUpperCase()}`);
     if (btn) btn.classList.toggle("active", k === sizeKey);
-  });
-
-  document.querySelectorAll("#optFontSizeGroup .mode-pill").forEach((pill) => {
-    pill.classList.toggle("active", pill.getAttribute("data-size") === sizeKey);
   });
 }
 
@@ -645,12 +641,27 @@ function setTableTextSize(sizeKey) {
   autoSave(true);
 }
 
-function setReportViewMode(mode) {
-  if (mode !== "individual" && mode !== "grouped") return;
-  if (!state.tableSettings) state.tableSettings = cloneData(DEFAULT_TABLE_SETTINGS);
-  state.tableSettings.reportViewMode = mode;
-  renderAll();
-  syncOptimizeModalState();
+function applySummaryVisibilityToDOM() {
+  if (!state.tableSettings) {
+    state.tableSettings = cloneData(DEFAULT_TABLE_SETTINGS);
+  }
+  const show = state.tableSettings.showSummary !== false;
+  const toggleEl = document.getElementById("showSummaryToggle");
+  if (toggleEl) {
+    toggleEl.checked = show;
+  }
+  const summarySection = document.getElementById("summarySection");
+  if (summarySection) {
+    summarySection.style.display = show ? "flex" : "none";
+  }
+}
+
+function toggleSummarySection(checked) {
+  if (!state.tableSettings) {
+    state.tableSettings = cloneData(DEFAULT_TABLE_SETTINGS);
+  }
+  state.tableSettings.showSummary = Boolean(checked);
+  applySummaryVisibilityToDOM();
   autoSave(true);
 }
 
@@ -1203,148 +1214,7 @@ function unlinkEntireCurrentGroup() {
 }
 
 /* ==========================================================================
-   5. Optimize Table Report (รวมทีมรายงาน, เรียงลำดับอัจฉริยะ, Clean Text, CSV)
-   ========================================================================== */
-function openOptimizeReportModal() {
-  syncOptimizeModalState();
-  document.getElementById("optimizeReportModal").classList.add("open");
-}
-
-function closeOptimizeReportModal() {
-  document.getElementById("optimizeReportModal").classList.remove("open");
-}
-
-function syncOptimizeModalState() {
-  const viewMode = (state.tableSettings && state.tableSettings.reportViewMode) || "individual";
-  const cardInd = document.getElementById("optCardIndividual");
-  const cardGrp = document.getElementById("optCardGrouped");
-  if (cardInd) cardInd.classList.toggle("active", viewMode === "individual");
-  if (cardGrp) cardGrp.classList.toggle("active", viewMode === "grouped");
-  applyTableTypographyToDOM();
-}
-
-function sortScheduleRows(strategy) {
-  const orderMap = new Map();
-  state.staff.forEach((s, i) => orderMap.set(s.id, i));
-
-  if (strategy === "staffOrder") {
-    syncRowOrderWithStaff();
-    showToast("จัดเรียงแถวตามลำดับบุคลากรเรียบร้อยแล้ว");
-  } else if (strategy === "onsiteFirst") {
-    state.rows.sort((a, b) => {
-      const aInLab = a.type.toLowerCase().includes("in lab") ? 1 : 0;
-      const bInLab = b.type.toLowerCase().includes("in lab") ? 1 : 0;
-      if (aInLab !== bInLab) return aInLab - bInLab;
-      const compCmp = (a.company || "").localeCompare(b.company || "", "th");
-      if (compCmp !== 0) return compCmp;
-      return (orderMap.get(a.staffId) ?? 999) - (orderMap.get(b.staffId) ?? 999);
-    });
-    showToast("จัดเรียงงาน On Site ขึ้นก่อน In Lab เรียบร้อยแล้ว");
-  }
-
-  autoSave(true);
-  renderAll();
-}
-
-function autoLinkSameSiteJobs() {
-  const buckets = new Map();
-  state.rows.forEach((r) => {
-    const comp = (r.company || "").trim();
-    if (!comp || comp.toUpperCase() === "TMC" || r.type.toLowerCase().includes("in lab")) {
-      return;
-    }
-    const key = `${toIsoDate(r.date)}|${comp.toLowerCase()}|${(r.district || "").trim().toLowerCase()}|${(r.detail || "").trim().toLowerCase()}`;
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(r);
-  });
-
-  let linkedTeamCount = 0;
-  buckets.forEach((group) => {
-    if (group.length > 1) {
-      const existingGid = group.find((x) => x.linkGroupId)?.linkGroupId;
-      const gid = existingGid || `grp_auto_${Date.now()}_${linkedTeamCount}`;
-      group.forEach((x) => {
-        x.linkGroupId = gid;
-      });
-      linkedTeamCount++;
-    }
-  });
-
-  cleanupSingletonLinkGroups();
-  autoSave(true);
-  renderAll();
-  showToast(
-    linkedTeamCount > 0
-      ? `เชื่อมโยงทีมที่ไปทำงานที่เดียวกันอัตโนมัติ ${linkedTeamCount} ทีมแล้ว`
-      : "ไม่พบแถวงาน On Site ที่ซ้ำสถานที่กันเพิ่มเติม"
-  );
-}
-
-function cleanAndNormalizeTableText() {
-  const normalizeStr = (s) => String(s || "").replace(/\s+/g, " ").trim();
-  state.title = normalizeStr(state.title) || "ตารางการทำงาน On Site & In Lab (TMS/TMC)";
-  state.rows.forEach((r) => {
-    r.date = formatDisplayDate(toIsoDate(r.date));
-    r.company = normalizeStr(r.company) || "-";
-    r.district = normalizeStr(r.district) || "-";
-    r.detail = normalizeStr(r.detail) || "-";
-  });
-  cleanupSingletonLinkGroups();
-  autoSave(true);
-  renderAll();
-  showToast("จัดรูปแบบข้อความและวันที่ทั้งหมดในตารางเรียบร้อยแล้ว");
-}
-
-/**
- * สร้างข้อมูลแถวสำหรับโหมด "รวมทีมรายงาน (Optimized Grouped Report)"
- * รวมแถวที่ลิ้งก์กลุ่มเดียวกัน หรือมี วันที่ + บริษัท + อำเภอ + รายละเอียด + ประเภทงาน เหมือนกันเข้าเป็นแถวเดียว
- */
-function buildConsolidatedReportGroups(filteredRows) {
-  const groups = [];
-  const keyMap = new Map();
-
-  filteredRows.forEach((row) => {
-    const groupKey = row.linkGroupId
-      ? `link:${row.linkGroupId}`
-      : `sig:${toIsoDate(row.date)}|${(row.company || "").trim().toLowerCase()}|${(row.district || "").trim().toLowerCase()}|${(row.detail || "").trim().toLowerCase()}|${row.type}`;
-
-    if (!keyMap.has(groupKey)) {
-      const newGroup = {
-        key: groupKey,
-        representative: row,
-        rows: [row],
-        staffMembers: []
-      };
-      keyMap.set(groupKey, newGroup);
-      groups.push(newGroup);
-    } else {
-      keyMap.get(groupKey).rows.push(row);
-    }
-  });
-
-  groups.forEach((g) => {
-    const seenStaff = new Set();
-    g.rows.forEach((r) => {
-      if (!seenStaff.has(r.staffId)) {
-        seenStaff.add(r.staffId);
-        const sObj = state.staff.find((s) => s.id === r.staffId) || {
-          id: r.staffId,
-          name: "ไม่ระบุ",
-          avatar: FALLBACK_AVATAR_SVG,
-          zoom: 100,
-          posX: 50,
-          posY: 50
-        };
-        g.staffMembers.push(sObj);
-      }
-    });
-  });
-
-  return groups;
-}
-
-/* ==========================================================================
-   6. การแสดงผลหน้าเว็บทั้งหมด (Rendering)
+   5. การแสดงผลหน้าเว็บทั้งหมด (Rendering)
    ========================================================================== */
 function escapeHtml(str) {
   return String(str ?? "")
@@ -1383,46 +1253,17 @@ function renderAll() {
   cleanupSingletonLinkGroups();
   applyTableColorsToDOM();
   applyTableTypographyToDOM();
+  applySummaryVisibilityToDOM();
 
   const boardTitle = document.getElementById("boardTitle");
   if (boardTitle && document.activeElement !== boardTitle) {
     boardTitle.innerText = state.title;
   }
 
-  const viewMode = (state.tableSettings && state.tableSettings.reportViewMode) || "individual";
-  document.getElementById("viewBtnIndividual")?.classList.toggle("active", viewMode === "individual");
-  document.getElementById("viewBtnGrouped")?.classList.toggle("active-lime", viewMode === "grouped");
-
-  const modePill = document.getElementById("boardModePill");
-  if (modePill) {
-    modePill.classList.toggle("optimized", viewMode === "grouped");
-    modePill.textContent =
-      viewMode === "grouped"
-        ? "โหมดสรุปรายงานรวมทีม (Optimized Report)"
-        : "มุมมองตารางรายบุคคล";
-  }
-
-  renderTopCapsuleAndKpis();
   renderFilterBar();
   renderStaffStrip();
   renderTable();
   renderSummary();
-}
-
-function renderTopCapsuleAndKpis() {
-  const totalStaff = state.staff.length;
-  const inLabCount = state.rows.filter((r) => r.type.toLowerCase().includes("in lab")).length;
-  const onSiteCount = state.rows.length - inLabCount;
-
-  const metaCaption = document.getElementById("boardMetaCaption");
-  if (metaCaption) {
-    const uniqueDates = [...new Set(state.rows.map((r) => r.date).filter(Boolean))];
-    const dateLabel =
-      uniqueDates.length === 1
-        ? `ประจำวันที่ ${uniqueDates[0]}`
-        : `รวม ${state.rows.length} รายการปฏิบัติงาน`;
-    metaCaption.textContent = `${dateLabel} · บุคลากรทั้งหมด ${totalStaff} คน · ออกหน้างาน ${onSiteCount} รายการ · ปฏิบัติงานในแล็บ ${inLabCount} รายการ`;
-  }
 }
 
 function updateBoardTitleLive(newTitle) {
@@ -1610,80 +1451,16 @@ function syncRowOrderWithStaff() {
 
 function renderTable() {
   const tbody = document.getElementById("scheduleBody");
-  const thActionCol = document.getElementById("thActionCol");
-  const thAvatarCol = document.getElementById("thAvatarCol");
-  const thStaffCol = document.getElementById("thStaffCol");
-  const viewMode = (state.tableSettings && state.tableSettings.reportViewMode) || "individual";
-
   const filtered = getFilteredRows();
-
-  // สลับหัวคอลัมน์ตามโหมดแสดงผล (รายบุคคล vs รวมทีมรายงาน)
-  if (thActionCol) thActionCol.style.display = viewMode === "grouped" ? "none" : "";
-  if (thAvatarCol) thAvatarCol.style.width = viewMode === "grouped" ? "110px" : "64px";
-  if (thStaffCol) thStaffCol.style.width = viewMode === "grouped" ? "215px" : "165px";
 
   if (filtered.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="${viewMode === "grouped" ? 8 : 9}" class="td-center" style="padding:28px; color:#64748b; background:#ffffff;">
+        <td colspan="9" class="td-center" style="padding:28px; color:#64748b; background:#ffffff;">
           ไม่พบรายการตารางงานที่ตรงกับเงื่อนไข
         </td>
       </tr>
     `;
-    return;
-  }
-
-  // โหมดรวมทีมรายงาน (Optimized Consolidated Report View)
-  if (viewMode === "grouped") {
-    const groups = buildConsolidatedReportGroups(filtered);
-    tbody.innerHTML = groups.map((grp, idx) => {
-      const rep = grp.representative;
-      const bg = getRowBackgroundColor(rep, idx);
-      const displayDate = formatDisplayDate(toIsoDate(rep.date));
-
-      const maxShownAvatars = 4;
-      const shownMembers = grp.staffMembers.slice(0, maxShownAvatars);
-      const extraCount = grp.staffMembers.length - shownMembers.length;
-
-      const avatarsHtml = shownMembers.map((s) => {
-        const src = s.avatar || FALLBACK_AVATAR_SVG;
-        const tf = getAvatarTransformCss(s.zoom, s.posX, s.posY);
-        return `
-          <div class="row-avatar">
-            <img src="${src}" data-zoom="${s.zoom || 100}" data-posx="${s.posX ?? 50}" data-posy="${s.posY ?? 50}" style="${tf}" alt="${escapeHtml(s.name)}" draggable="false">
-          </div>
-        `;
-      }).join("");
-
-      const namesJoined = grp.staffMembers.map((s) => s.name).join(", ");
-
-      return `
-        <tr style="background-color:${bg};">
-          <td class="td-center td-seq">${idx + 1}</td>
-          <td class="td-center">
-            <div class="report-avatar-stack">
-              ${avatarsHtml}
-              ${extraCount > 0 ? `<span class="report-overflow-count">+${extraCount}</span>` : ""}
-            </div>
-          </td>
-          <td class="td-bold">
-            <div class="staff-cell-wrap">
-              <span class="staff-name-readonly">${escapeHtml(namesJoined)}</span>
-              ${grp.staffMembers.length > 1 ? `<span class="team-count-pill">ทีม ${grp.staffMembers.length} คน</span>` : ""}
-            </div>
-          </td>
-          <td class="td-center">
-            <span class="date-badge-report">${escapeHtml(displayDate)}</span>
-          </td>
-          <td>${escapeHtml(rep.company)}</td>
-          <td class="td-center">${escapeHtml(rep.district)}</td>
-          <td>${escapeHtml(rep.detail)}</td>
-          <td class="td-center">
-            <span class="type-badge-report">${escapeHtml(rep.type)}</span>
-          </td>
-        </tr>
-      `;
-    }).join("");
     return;
   }
 
@@ -1850,7 +1627,6 @@ function updateRowDate(rowId, isoValue, inputEl) {
       if (inputEl && inputEl.nextElementSibling) {
         inputEl.nextElementSibling.textContent = formatted;
       }
-      renderTopCapsuleAndKpis();
       autoSave(true);
     }
   }
@@ -1861,9 +1637,6 @@ function updateRowFieldLive(rowId, field, val) {
   const cleaned = val.trim();
   if (row && row[field] !== cleaned) {
     propagateRowFieldChange(row, field, cleaned, true);
-    if (field === "company") {
-      renderTopCapsuleAndKpis();
-    }
     autoSave(false);
   }
 }
@@ -1874,7 +1647,6 @@ function updateRowField(rowId, field, val) {
   if (row) {
     if (row[field] !== cleaned) {
       propagateRowFieldChange(row, field, cleaned, true);
-      renderTopCapsuleAndKpis();
       autoSave(true);
     } else if (hasUnsyncedLocalEdits) {
       scheduleCloudPush(20);
@@ -2045,18 +1817,7 @@ function renderSummary() {
     `;
   }).join("");
 
-  const uniqueCustomerSites = new Set(
-    state.rows
-      .filter((r) => !r.type.toLowerCase().includes("in lab") && (r.company || "").trim().toUpperCase() !== "TMC")
-      .map((r) => (r.company || "").trim().toLowerCase())
-      .filter(Boolean)
-  ).size;
-
   cardsHtml += `
-    <div class="sum-card" style="background:#f8f9fb;">
-      <div class="sum-card-title">สถานที่ออกหน้างานรวม</div>
-      <div class="sum-card-val">${uniqueCustomerSites} แห่ง</div>
-    </div>
     <div class="sum-card" style="background:#f8f9fb;">
       <div class="sum-card-title">จำนวนบุคลากรทั้งหมด</div>
       <div class="sum-card-val">${state.staff.length} คน</div>
@@ -2437,25 +2198,15 @@ function deleteJobType(idx) {
    ========================================================================== */
 function exportCSV() {
   flushPendingEditsBeforeUnload();
-  const viewMode = (state.tableSettings && state.tableSettings.reportViewMode) || "individual";
   const filtered = getFilteredRows();
 
   const headers = ["ลำดับ", "เจ้าหน้าที่", "วันที่", "ชื่อบริษัท / สถานที่", "อำเภอ / จังหวัด", "รายละเอียด", "ประเภทงาน"];
   const csvRows = [headers];
 
-  if (viewMode === "grouped") {
-    const groups = buildConsolidatedReportGroups(filtered);
-    groups.forEach((g, idx) => {
-      const names = g.staffMembers.map((s) => s.name).join(", ");
-      const r = g.representative;
-      csvRows.push([idx + 1, names, r.date, r.company, r.district, r.detail, r.type]);
-    });
-  } else {
-    filtered.forEach((r, idx) => {
-      const s = state.staff.find((x) => x.id === r.staffId);
-      csvRows.push([idx + 1, s ? s.name : "ไม่ระบุ", r.date, r.company, r.district, r.detail, r.type]);
-    });
-  }
+  filtered.forEach((r, idx) => {
+    const s = state.staff.find((x) => x.id === r.staffId);
+    csvRows.push([idx + 1, s ? s.name : "ไม่ระบุ", r.date, r.company, r.district, r.detail, r.type]);
+  });
 
   const escapeCsvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const csvContent = "\uFEFF" + csvRows.map((line) => line.map(escapeCsvCell).join(",")).join("\r\n");
