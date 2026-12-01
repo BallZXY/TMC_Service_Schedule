@@ -10,19 +10,25 @@
 <body>
   <div class="app-container">
 
-    <!-- 1. แถบหัวเว็บไซต์และคำสั่งหลัก (Clean Corporate Header) -->
+    <!-- 1. แถบหัวเว็บไซต์และคำสั่งหลัก (Sky-Blue & White Header) -->
     <header class="site-header">
       <div class="header-brand">
         <svg class="site-logo" viewBox="0 0 64 64" fill="none" aria-label="TMS TMC Schedule Logo">
-          <rect width="64" height="64" rx="16" fill="#18181B"/>
-          <rect x="13" y="16" width="38" height="34" rx="8" stroke="#FFFFFF" stroke-width="3.6"/>
-          <line x1="23" y1="11" x2="23" y2="19" stroke="#BEF264" stroke-width="3.8" stroke-linecap="round"/>
-          <line x1="41" y1="11" x2="41" y2="19" stroke="#BEF264" stroke-width="3.8" stroke-linecap="round"/>
-          <line x1="13" y1="26" x2="51" y2="26" stroke="#FFFFFF" stroke-width="3.2"/>
-          <rect x="20" y="32" width="10" height="5" rx="2.5" fill="#BEF264"/>
-          <rect x="34" y="32" width="10" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.85"/>
-          <rect x="20" y="40" width="16" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.85"/>
-          <circle cx="41.5" cy="42.5" r="2.8" fill="#BEF264"/>
+          <defs>
+            <linearGradient id="hdrSkyGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0284C7"/>
+              <stop offset="100%" stop-color="#38BDF8"/>
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="16" fill="url(#hdrSkyGrad)"/>
+          <rect x="13" y="16" width="38" height="34" rx="8" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-width="3.4"/>
+          <line x1="23" y1="11" x2="23" y2="19" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round"/>
+          <line x1="41" y1="11" x2="41" y2="19" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round"/>
+          <line x1="13" y1="26" x2="51" y2="26" stroke="#FFFFFF" stroke-width="3"/>
+          <rect x="20" y="32" width="11" height="5" rx="2.5" fill="#FFFFFF"/>
+          <rect x="34" y="32" width="10" height="5" rx="2.5" fill="#E0F2FE"/>
+          <rect x="20" y="40" width="16" height="5" rx="2.5" fill="#E0F2FE"/>
+          <circle cx="41.5" cy="42.5" r="2.8" fill="#FFFFFF"/>
         </svg>
         <div class="brand-info">
           <span class="brand-title">TMS / TMC Schedule</span>
@@ -56,7 +62,7 @@
 
         <div class="header-divider"></div>
 
-        <button type="button" class="btn btn-lime" onclick="exportImage()">
+        <button type="button" class="btn btn-sky-soft" onclick="exportImage()">
           บันทึกรูป PNG
         </button>
         <button type="button" class="btn btn-secondary" onclick="window.print()">
@@ -140,29 +146,39 @@
       </div>
     </section>
 
-    <!-- 3. กระดานตารางงานหลักสำหรับแสดงผลและ Export -->
+    <!-- 3. กระดานตารางงานหลัก: หัวตารางอยู่ตรงกลางพร้อมโลโก้ในกรอบเดียวกัน -->
     <main id="capture-board">
       <div class="board-header">
-        <svg class="board-logo-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <rect width="64" height="64" rx="16" fill="#18181B"/>
-          <rect x="13" y="16" width="38" height="34" rx="8" stroke="#FFFFFF" stroke-width="3.6"/>
-          <line x1="23" y1="11" x2="23" y2="19" stroke="#BEF264" stroke-width="3.8" stroke-linecap="round"/>
-          <line x1="41" y1="11" x2="41" y2="19" stroke="#BEF264" stroke-width="3.8" stroke-linecap="round"/>
-          <line x1="13" y1="26" x2="51" y2="26" stroke="#FFFFFF" stroke-width="3.2"/>
-          <rect x="20" y="32" width="10" height="5" rx="2.5" fill="#BEF264"/>
-          <rect x="34" y="32" width="10" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.85"/>
-          <rect x="20" y="40" width="16" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.85"/>
-          <circle cx="41.5" cy="42.5" r="2.8" fill="#BEF264"/>
-        </svg>
-        <div
-          class="board-title"
-          id="boardTitle"
-          contenteditable="true"
-          onkeydown="handleTitleKeydown(event)"
-          onpaste="handlePlainTextPaste(event)"
-          oninput="updateBoardTitleLive(this.innerText)"
-          onblur="updateBoardTitle(this.innerText)"
-        >ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</div>
+        <div class="board-header-capsule">
+          <span class="board-logo-badge">
+            <svg class="board-logo-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="brdSkyGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#0284C7"/>
+                  <stop offset="100%" stop-color="#38BDF8"/>
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" rx="32" fill="url(#brdSkyGrad)"/>
+              <rect x="14" y="17" width="36" height="32" rx="7" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF" stroke-width="3.4"/>
+              <line x1="24" y1="12" x2="24" y2="19" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round"/>
+              <line x1="40" y1="12" x2="40" y2="19" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round"/>
+              <line x1="14" y1="26" x2="50" y2="26" stroke="#FFFFFF" stroke-width="3"/>
+              <rect x="20" y="32" width="11" height="5" rx="2.5" fill="#FFFFFF"/>
+              <rect x="34" y="32" width="10" height="5" rx="2.5" fill="#E0F2FE"/>
+              <rect x="20" y="40" width="15" height="5" rx="2.5" fill="#E0F2FE"/>
+              <circle cx="41" cy="42.5" r="2.8" fill="#FFFFFF"/>
+            </svg>
+          </span>
+          <div
+            class="board-title"
+            id="boardTitle"
+            contenteditable="true"
+            onkeydown="handleTitleKeydown(event)"
+            onpaste="handlePlainTextPaste(event)"
+            oninput="updateBoardTitleLive(this.innerText)"
+            onblur="updateBoardTitle(this.innerText)"
+          >ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</div>
+        </div>
       </div>
 
       <!-- แถบรูปโปรไฟล์บุคลากรด้านบน (ลากสลับตำแหน่งได้) -->

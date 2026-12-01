@@ -1,11 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#18181B"/>
-  <rect x="13" y="16" width="38" height="34" rx="8" stroke="#FFFFFF" stroke-width="3.6"/>
-  <line x1="23" y1="11" x2="23" y2="19" stroke="#BEF264" stroke-width="3.8" stroke-linecap="round"/>
-  <line x1="41" y1="11" x2="41" y2="19" stroke="#BEF264" stroke-width="3.8" stroke-linecap="round"/>
-  <line x1="13" y1="26" x2="51" y2="26" stroke="#FFFFFF" stroke-width="3.2"/>
-  <rect x="20" y="32" width="10" height="5" rx="2.5" fill="#BEF264"/>
-  <rect x="34" y="32" width="10" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.85"/>
-  <rect x="20" y="40" width="16" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.85"/>
-  <circle cx="41.5" cy="42.5" r="2.8" fill="#BEF264"/>
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#skyGrad)"/>
+  <rect x="13" y="16" width="38" height="34" rx="8" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-width="3.4"/>
+  <line x1="23" y1="11" x2="23" y2="19" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round"/>
+  <line x1="41" y1="11" x2="41" y2="19" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round"/>
+  <line x1="13" y1="26" x2="51" y2="26" stroke="#FFFFFF" stroke-width="3"/>
+  <rect x="20" y="32" width="11" height="5" rx="2.5" fill="#FFFFFF"/>
+  <rect x="34" y="32" width="10" height="5" rx="2.5" fill="#E0F2FE"/>
+  <rect x="20" y="40" width="16" height="5" rx="2.5" fill="#E0F2FE"/>
+  <circle cx="41.5" cy="42.5" r="2.8" fill="#FFFFFF"/>
 </svg>

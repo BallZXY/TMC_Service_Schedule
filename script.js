@@ -183,6 +183,7 @@ function createDefaultState() {
     jobTypes: cloneData(DEFAULT_TYPES),
     tableColors: cloneData(DEFAULT_TABLE_COLORS),
     tableSettings: cloneData(DEFAULT_TABLE_SETTINGS),
+    themeRevision: 2,
     filter: "ALL",
     updatedAt: 0
   };
@@ -218,6 +219,11 @@ function normalizeLoadedState(parsed) {
   const migratedRows = !parsed.tableSettings
     ? seedInitialAutoLinks(parsed.rows)
     : parsed.rows;
+  const isNewThemeRev = Number(parsed.themeRevision) >= 2;
+  const resolvedTableColors = isNewThemeRev
+    ? { ...cloneData(DEFAULT_TABLE_COLORS), ...(parsed.tableColors || {}) }
+    : cloneData(DEFAULT_TABLE_COLORS);
+
   return {
     title: parsed.title || "ตารางการทำงาน On Site & In Lab (TMS/TMC)",
     staff: parsed.staff,
@@ -225,14 +231,12 @@ function normalizeLoadedState(parsed) {
     jobTypes: Array.isArray(parsed.jobTypes) && parsed.jobTypes.length > 0
       ? parsed.jobTypes
       : cloneData(DEFAULT_TYPES),
-    tableColors: {
-      ...cloneData(DEFAULT_TABLE_COLORS),
-      ...(parsed.tableColors || {})
-    },
+    tableColors: resolvedTableColors,
     tableSettings: {
       ...cloneData(DEFAULT_TABLE_SETTINGS),
       ...(parsed.tableSettings || {})
     },
+    themeRevision: 2,
     filter: state.filter || "ALL",
     updatedAt: Number(parsed.updatedAt) || 0
   };
@@ -1503,7 +1507,7 @@ function renderTable() {
 
     return `
       <tr data-row-tr="${row.id}" style="background-color:${bg};">
-        <td class="td-center td-seq">${idx + 1}</td>
+        <td class="td-center td-seq"><span class="seq-badge">${idx + 1}</span></td>
         <td class="td-center">
           <div class="row-avatar">
             <img
@@ -1818,7 +1822,7 @@ function renderSummary() {
   }).join("");
 
   cardsHtml += `
-    <div class="sum-card" style="background:#f8f9fb;">
+    <div class="sum-card" style="background:#f0f9ff;">
       <div class="sum-card-title">จำนวนบุคลากรทั้งหมด</div>
       <div class="sum-card-val">${state.staff.length} คน</div>
     </div>
