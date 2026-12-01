@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="18" fill="#111315"/>
+  <!-- Connecting Precision Arms -->
+  <line x1="30" y1="34" x2="17" y2="20" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+  <line x1="30" y1="34" x2="47" y2="19" stroke="#B8F34D" stroke-width="4.2" stroke-linecap="round"/>
+  <line x1="30" y1="34" x2="48" y2="45" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+  <!-- Satellite Nodes -->
+  <circle cx="16.5" cy="19.5" r="5" fill="#FFFFFF"/>
+  <circle cx="47.5" cy="18.5" r="5.5" fill="#B8F34D"/>
+  <circle cx="48.5" cy="45.5" r="4.8" fill="#FFFFFF"/>
+  <!-- Central Calibration Hub Ring -->
+  <circle cx="29" cy="35" r="9.5" fill="#111315" stroke="#FFFFFF" stroke-width="4.5"/>
+  <circle cx="29" cy="35" r="3.5" fill="#B8F34D"/>
+</svg>

@@ -9,7 +9,8 @@ const staticFiles = [
   "Service_Schedule_Interactive_v14.html",
   "styles.css",
   "data.js",
-  "script.js"
+  "script.js",
+  "logo.svg"
 ];
 
 for (const file of staticFiles) {
@@ -18,4 +19,4 @@ for (const file of staticFiles) {
   }
 }
 
-console.log("Built dist/ directory with static schedule files.");
+console.log("Built dist/ directory with static schedule files and logo.svg.");

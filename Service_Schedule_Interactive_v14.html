@@ -3,148 +3,234 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</title>
+  <title>TMS / TMC Workspace — ระบบตารางปฏิบัติงานบุคลากร</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div class="app-shell">
 
-  <!-- แถบเครื่องมือหลัก (Minimal Luxury Toolbar) -->
-  <header class="toolbar">
-    <div class="toolbar-group">
-      <button type="button" class="btn btn-primary" onclick="openStaffModal(null)">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-        เพิ่มบุคลากร
-      </button>
-      <button type="button" class="btn btn-secondary" onclick="openAddRowModal()">
-        <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        เพิ่มแถวงาน
-      </button>
-      <button type="button" class="btn btn-secondary" onclick="openTypeModal()">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-        ประเภทงาน
-      </button>
-      <button type="button" class="btn btn-secondary" onclick="openTableColorModal()">
-        <svg class="icon" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
-        ตั้งค่าสีตาราง
-      </button>
-    </div>
+    <!-- 1. Top Bar: Website Logo + Dark/Lime Live Schedule Capsule -->
+    <header class="workspace-topbar">
+      <div class="brand-identity">
+        <svg class="brand-logo-mark" viewBox="0 0 64 64" fill="none" aria-label="TMS TMC Logo">
+          <rect width="64" height="64" rx="18" fill="#111315"/>
+          <line x1="30" y1="34" x2="17" y2="20" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+          <line x1="30" y1="34" x2="47" y2="19" stroke="#BCEF56" stroke-width="4.2" stroke-linecap="round"/>
+          <line x1="30" y1="34" x2="48" y2="45" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+          <circle cx="16.5" cy="19.5" r="5" fill="#FFFFFF"/>
+          <circle cx="47.5" cy="18.5" r="5.5" fill="#BCEF56"/>
+          <circle cx="48.5" cy="45.5" r="4.8" fill="#FFFFFF"/>
+          <circle cx="29" cy="35" r="9.5" fill="#111315" stroke="#FFFFFF" stroke-width="4.5"/>
+          <circle cx="29" cy="35" r="3.5" fill="#BCEF56"/>
+        </svg>
+        <div class="brand-text-wrap">
+          <span class="brand-name">TMS / TMC</span>
+          <span class="brand-sub">Service Schedule</span>
+        </div>
+      </div>
 
-    <div class="toolbar-group">
-      <span class="save-status-badge" id="saveStatusBadge" title="ระบบซิงค์และบันทึกข้อมูลอัตโนมัติ">
-        <span class="status-dot"></span>
-        <span id="saveStatusText">ซิงค์ข้อมูลอัตโนมัติ</span>
-      </span>
+      <div class="schedule-capsule-strip">
+        <div class="capsule-left">
+          <span class="capsule-label">Schedule Date</span>
+          <div class="capsule-date-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/>
+              <line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <input
+              type="date"
+              id="batchDateInput"
+              class="quick-date-picker"
+              aria-label="เลือกวันที่สำหรับทุกแถว"
+              onclick="openNativeDatePicker(this)"
+            >
+            <button type="button" class="capsule-apply-btn" onclick="applyDateToAllRows()">
+              ตั้งทุกแถว
+            </button>
+          </div>
+        </div>
 
-      <div class="toolbar-divider"></div>
+        <div class="capsule-lime-track">
+          <div class="lime-team-pills" id="limeTeamPills"></div>
+          <span class="save-status-badge" id="saveStatusBadge" title="ระบบซิงค์ข้อมูลออนไลน์อัตโนมัติ">
+            <span class="status-dot"></span>
+            <span id="saveStatusText">พร้อมซิงค์ข้อมูล</span>
+          </span>
+        </div>
+      </div>
+    </header>
 
-      <button type="button" class="btn btn-secondary" onclick="saveLocal(true)">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-        บันทึก
-      </button>
-      <button type="button" class="btn btn-accent" onclick="exportImage()">
-        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-        บันทึกรูป PNG
-      </button>
-      <button type="button" class="btn btn-secondary" onclick="window.print()">
-        <svg class="icon" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-        พิมพ์ / PDF
-      </button>
-      <button type="button" class="btn btn-secondary" onclick="exportJSON()">
-        ส่งออก JSON
-      </button>
-      <button type="button" class="btn btn-secondary" onclick="document.getElementById('importJsonInput').click()">
-        นำเข้า JSON
-      </button>
-      <button type="button" class="btn btn-ghost" onclick="resetAllData()" title="คืนค่าเริ่มต้นทั้งหมด">
-        รีเซ็ต
-      </button>
-      <input
-        type="file"
-        id="importJsonInput"
-        accept=".json"
-        style="display: none;"
-        onchange="importJSON(event)"
-      >
-    </div>
-  </header>
+    <!-- 2. Workspace Hero: Display Title + Primary Pill Actions + Editorial KPIs -->
+    <section class="workspace-hero" aria-label="แผงควบคุมหลักและตัวเลขภาพรวม">
+      <div class="hero-left">
+        <h1 class="workspace-heading">
+          W<span class="ws-o-accent"></span>RKSPACE
+        </h1>
 
-  <!-- แถบตัวกรอง ค้นหา และปฏิทินตั้งวันที่ด่วน -->
-  <section class="sub-toolbar" aria-label="ตัวกรองและเครื่องมือด่วน">
-    <div class="filter-bar" id="filterBar"></div>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-dark-capsule" onclick="openAddRowModal()">
+            <span class="btn-plus-circle">
+              <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </span>
+            เพิ่มงาน / ลิ้งก์ทีม
+          </button>
 
-    <div class="quick-tools">
-      <div class="quick-input-group">
-        <span class="quick-input-label">วันที่ทุกแถว</span>
-        <input
-          type="date"
-          id="batchDateInput"
-          class="quick-date-picker"
-          aria-label="เลือกวันที่สำหรับทุกแถว"
-          onclick="openNativeDatePicker(this)"
-        >
-        <button type="button" class="btn btn-primary quick-apply-btn" onclick="applyDateToAllRows()">
-          นำไปใช้
+          <button type="button" class="btn btn-secondary" onclick="openStaffModal(null)">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+            เพิ่มบุคลากร
+          </button>
+
+          <button type="button" class="btn btn-lime" onclick="openOptimizeReportModal()">
+            <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            Optimize Report
+          </button>
+        </div>
+      </div>
+
+      <div class="hero-kpis" id="heroKpis"></div>
+    </section>
+
+    <!-- 3. Control Strip: Filter Chips, Search, Table Text Size (S/M/L/XL), View Toggle & Export -->
+    <section class="control-strip" aria-label="ตัวกรอง ขนาดตัวอักษร และการส่งออก">
+      <div class="control-left">
+        <div class="filter-bar" id="filterBar"></div>
+
+        <div class="search-wrap">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="ค้นหาชื่อ บริษัท หรือรายละเอียด..."
+            oninput="handleSearch(this.value)"
+          >
+        </div>
+      </div>
+
+      <div class="control-right">
+        <!-- สลับมุมมอง รายบุคคล vs รวมกลุ่มรายงาน -->
+        <div class="segmented-pill" title="สลับมุมมองตารางรายบุคคล หรือมุมมองรวมทีมรายงาน">
+          <button type="button" class="seg-btn active" id="viewBtnIndividual" onclick="setReportViewMode('individual')">
+            รายบุคคล
+          </button>
+          <button type="button" class="seg-btn" id="viewBtnGrouped" onclick="setReportViewMode('grouped')">
+            รวมทีมรายงาน
+          </button>
+        </div>
+
+        <!-- ปรับขนาดตัวอักษรในตาราง -->
+        <div class="segmented-pill" title="ปรับขนาดตัวอักษรในตาราง">
+          <span class="segmented-label">ขนาดอักษร</span>
+          <button type="button" class="seg-btn" id="fontBtnS" onclick="setTableTextSize('s')">S</button>
+          <button type="button" class="seg-btn active" id="fontBtnM" onclick="setTableTextSize('m')">M</button>
+          <button type="button" class="seg-btn" id="fontBtnL" onclick="setTableTextSize('l')">L</button>
+          <button type="button" class="seg-btn" id="fontBtnXL" onclick="setTableTextSize('xl')">XL</button>
+        </div>
+
+        <div class="control-divider"></div>
+
+        <button type="button" class="btn btn-secondary" onclick="openTableColorModal()">
+          สีตาราง
         </button>
-      </div>
-
-      <div class="search-wrap">
-        <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <button type="button" class="btn btn-secondary" onclick="openTypeModal()">
+          ประเภทงาน
+        </button>
+        <button type="button" class="btn btn-primary" onclick="exportImage()">
+          บันทึกรูป PNG
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="window.print()">
+          พิมพ์ PDF
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="exportCSV()">
+          Excel CSV
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="exportJSON()" title="สำรองข้อมูลเป็นไฟล์ JSON">
+          ส่งออก JSON
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('importJsonInput').click()" title="นำเข้าข้อมูลจากไฟล์ JSON">
+          นำเข้า JSON
+        </button>
+        <button type="button" class="btn btn-ghost" onclick="resetAllData()" title="คืนค่าเริ่มต้นทั้งหมด">
+          รีเซ็ต
+        </button>
         <input
-          type="search"
-          id="searchInput"
-          class="search-input"
-          placeholder="ค้นหาชื่อ บริษัท หรือรายละเอียดงาน..."
-          oninput="handleSearch(this.value)"
+          type="file"
+          id="importJsonInput"
+          accept=".json"
+          style="display: none;"
+          onchange="importJSON(event)"
         >
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- กระดานตารางงานหลักสำหรับแสดงผลและ Export -->
-  <main id="capture-board">
-    <div class="board-header">
-      <div
-        class="board-title"
-        id="boardTitle"
-        contenteditable="true"
-        onkeydown="handleTitleKeydown(event)"
-        onpaste="handlePlainTextPaste(event)"
-        oninput="updateBoardTitleLive(this.innerText)"
-        onblur="updateBoardTitle(this.innerText)"
-      >ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</div>
-    </div>
+    <!-- 4. Main Exportable Schedule Report Card -->
+    <main id="capture-board">
+      <div class="board-header">
+        <div class="board-brand-lockup">
+          <svg class="board-logo-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect width="64" height="64" rx="18" fill="#111315"/>
+            <line x1="30" y1="34" x2="17" y2="20" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+            <line x1="30" y1="34" x2="47" y2="19" stroke="#BCEF56" stroke-width="4.2" stroke-linecap="round"/>
+            <line x1="30" y1="34" x2="48" y2="45" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+            <circle cx="16.5" cy="19.5" r="5" fill="#FFFFFF"/>
+            <circle cx="47.5" cy="18.5" r="5.5" fill="#BCEF56"/>
+            <circle cx="48.5" cy="45.5" r="4.8" fill="#FFFFFF"/>
+            <circle cx="29" cy="35" r="9.5" fill="#111315" stroke="#FFFFFF" stroke-width="4.5"/>
+            <circle cx="29" cy="35" r="3.5" fill="#BCEF56"/>
+          </svg>
+          <div class="board-title-group">
+            <div
+              class="board-title"
+              id="boardTitle"
+              contenteditable="true"
+              onkeydown="handleTitleKeydown(event)"
+              onpaste="handlePlainTextPaste(event)"
+              oninput="updateBoardTitleLive(this.innerText)"
+              onblur="updateBoardTitle(this.innerText)"
+            >ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</div>
+            <div class="board-meta-caption" id="boardMetaCaption">รายงานตารางปฏิบัติงานบุคลากร</div>
+          </div>
+        </div>
 
-    <!-- แถบรูปโปรไฟล์บุคลากรด้านบน (ลากสลับตำแหน่งได้) -->
-    <div class="staff-strip" id="staffStrip"></div>
+        <div class="board-mode-pill" id="boardModePill">มุมมองตารางรายบุคคล</div>
+      </div>
 
-    <!-- ตารางลงงานบุคคล -->
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th style="width: 48px;">ลำดับ</th>
-            <th style="width: 56px;">รูป</th>
-            <th style="width: 128px;">เจ้าหน้าที่</th>
-            <th style="width: 142px;">วันที่</th>
-            <th style="width: 215px;">ชื่อบริษัท / สถานที่</th>
-            <th style="width: 145px;">อำเภอ / จังหวัด</th>
-            <th>รายละเอียด</th>
-            <th style="width: 152px;">ประเภทงาน</th>
-            <th class="no-export" style="width: 148px;">จัดการ</th>
-          </tr>
-        </thead>
-        <tbody id="scheduleBody"></tbody>
-      </table>
-    </div>
+      <!-- แถบรูปโปรไฟล์บุคลากรด้านบน (ลากสลับตำแหน่งได้) -->
+      <div class="staff-strip" id="staffStrip"></div>
 
-    <!-- ส่วนสรุปยอดรวมด้านล่าง -->
-    <div class="summary-section">
-      <div class="summary-label">สรุปยอดรวม</div>
-      <div class="summary-cards" id="summaryCards"></div>
-    </div>
-  </main>
+      <!-- ตารางลงงานบุคคล / ตารางสรุปรายงาน -->
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 50px;">ลำดับ</th>
+              <th id="thAvatarCol" style="width: 68px;">รูป</th>
+              <th id="thStaffCol" style="width: 165px;">เจ้าหน้าที่</th>
+              <th style="width: 144px;">วันที่</th>
+              <th style="width: 220px;">ชื่อบริษัท / สถานที่</th>
+              <th style="width: 148px;">อำเภอ / จังหวัด</th>
+              <th>รายละเอียด</th>
+              <th style="width: 154px;">ประเภทงาน</th>
+              <th class="no-export" id="thActionCol" style="width: 142px;">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleBody"></tbody>
+        </table>
+      </div>
 
-  <!-- Popover: เปลี่ยนสีรายแถว / รายช่องข้อมูลโดยตรงบนตาราง -->
+      <!-- ส่วนสรุปยอดรวมรายงานด้านล่าง -->
+      <div class="summary-section">
+        <div class="summary-label">สรุปรายงานรวม</div>
+        <div class="summary-cards" id="summaryCards"></div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- Popover: เปลี่ยนสีรายแถว / รายช่องข้อมูล -->
   <div class="color-popover" id="rowColorPopover">
     <div class="popover-header">
       <span>กำหนดสีในตาราง</span>
@@ -195,21 +281,131 @@
     </button>
   </div>
 
-  <!-- Modal: เพิ่มแถวงานใหม่ -->
-  <div class="modal-backdrop" id="addRowModal" onclick="handleBackdropClick(event, 'addRowModal')">
-    <div class="modal">
+  <!-- Modal: ลิ้งก์ผู้ไปปฏิบัติงานที่เดียวกัน (Shared Job Co-Worker Linker) -->
+  <div class="modal-backdrop" id="linkJobModal" onclick="handleBackdropClick(event, 'linkJobModal')">
+    <div class="modal modal-lg">
       <h3>
-        <span>เพิ่มแถวงานใหม่</span>
+        <span>เชื่อมโยงผู้ไปปฏิบัติงานที่เดียวกัน</span>
+        <button type="button" class="popover-close" onclick="closeLinkJobModal()" aria-label="ปิด">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </h3>
+
+      <div class="job-context-card" id="linkJobContextCard"></div>
+
+      <div class="form-group">
+        <label>คลิกเลือกบุคลากรที่ไปปฏิบัติงานที่เดียวกัน (เมื่อแก้ไขข้อมูลของคนใดคนหนึ่ง ระบบจะอัปเดตทุกคนที่ลิ้งก์กันให้อัตโนมัติ)</label>
+        <div class="staff-pick-grid" id="linkJobStaffGrid"></div>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="linkCreateNewRowToggle">
+        <span>สร้างเป็นแถวงานใหม่เพิ่มให้คนที่เลือก (ติ๊กเมื่อเจ้าหน้าที่คนนั้นมีหลายงานในวันเดียว)</span>
+      </label>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger-soft" id="btnUnlinkAllGroup" onclick="unlinkEntireCurrentGroup()">
+          ยกเลิกการลิ้งก์กลุ่มนี้
+        </button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-secondary" onclick="closeLinkJobModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="saveLinkJobModal()">บันทึกการเชื่อมโยง</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Optimize Table Report (จัดระเบียบและสรุปรายงานตาราง) -->
+  <div class="modal-backdrop" id="optimizeReportModal" onclick="handleBackdropClick(event, 'optimizeReportModal')">
+    <div class="modal modal-lg">
+      <h3>
+        <span>Optimize Table Report — จัดระเบียบตารางรายงาน</span>
+        <button type="button" class="popover-close" onclick="closeOptimizeReportModal()" aria-label="ปิด">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </h3>
+
+      <div class="modal-section-title" style="margin-top: 4px;">1. รูปแบบการแสดงผลรายงาน (Report View Mode)</div>
+      <div class="opt-action-grid">
+        <button type="button" class="opt-card" id="optCardIndividual" onclick="setReportViewMode('individual')">
+          <div class="opt-card-title">
+            <span>มุมมองตารางรายบุคคล</span>
+          </div>
+          <div class="opt-card-desc">แสดงแยกทีละแถวตามรายชื่อบุคลากร เหมาะสำหรับการคีย์ข้อมูลและแก้ไขรายละเอียดรายคน</div>
+        </button>
+
+        <button type="button" class="opt-card" id="optCardGrouped" onclick="setReportViewMode('grouped')">
+          <div class="opt-card-title">
+            <span>มุมมองรวมทีมรายงาน (Optimized)</span>
+          </div>
+          <div class="opt-card-desc">ยุบรวมคนที่ไปทำงานบริษัทและงานเดียวกันให้อยู่ในแถวเดียว พร้อมแสดงรูปทีมซ้อนกัน กระชับอ่านง่าย</div>
+        </button>
+      </div>
+
+      <div class="modal-section-title">2. การจัดเรียงลำดับและทำความสะอาดข้อมูลรายงาน</div>
+      <div class="opt-action-grid">
+        <button type="button" class="opt-card" onclick="sortScheduleRows('onsiteFirst')">
+          <div class="opt-card-title">เรียงงาน On Site ขึ้นก่อน In Lab</div>
+          <div class="opt-card-desc">จัดลำดับงานออกหน้างานลูกค้าขึ้นต้นตาราง ตามด้วยงานภายในห้องปฏิบัติการ</div>
+        </button>
+
+        <button type="button" class="opt-card" onclick="sortScheduleRows('staffOrder')">
+          <div class="opt-card-title">เรียงตามลำดับบุคลากรมาตรฐาน</div>
+          <div class="opt-card-desc">จัดเรียงแถวในตารางให้ตรงตามลำดับการ์ดโปรไฟล์ด้านบนสุด</div>
+        </button>
+
+        <button type="button" class="opt-card" onclick="autoLinkSameSiteJobs()">
+          <div class="opt-card-title">ลิ้งก์คนที่ไปทำงานที่เดียวกันอัตโนมัติ</div>
+          <div class="opt-card-desc">ค้นหาแถวที่มีวันที่ บริษัท และรายละเอียดตรงกัน แล้วผูกเชื่อมโยงข้อมูลให้ทันที</div>
+        </button>
+
+        <button type="button" class="opt-card" onclick="cleanAndNormalizeTableText()">
+          <div class="opt-card-title">จัดรูปแบบข้อความและตัดช่องว่างเกิน</div>
+          <div class="opt-card-desc">ปรับข้อความ วันที่ และตัดเว้นวรรคซ้ำซ้อนในทุกช่องให้เป็นระเบียบพร้อมส่งออก</div>
+        </button>
+      </div>
+
+      <div class="modal-section-title">3. ขนาดตัวอักษรสำหรับออกรายงาน</div>
+      <div class="mode-radio-group" id="optFontSizeGroup">
+        <button type="button" class="mode-pill" data-size="s" onclick="setTableTextSize('s')">S — กะทัดรัด (12.5px)</button>
+        <button type="button" class="mode-pill" data-size="m" onclick="setTableTextSize('m')">M — มาตรฐาน (14px)</button>
+        <button type="button" class="mode-pill" data-size="l" onclick="setTableTextSize('l')">L — อ่านง่ายชัดเจน (15.5px)</button>
+        <button type="button" class="mode-pill" data-size="xl" onclick="setTableTextSize('xl')">XL — ขนาดใหญ่พิเศษ (17px)</button>
+      </div>
+
+      <div class="modal-footer">
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" onclick="exportCSV()">ดาวน์โหลด Excel CSV</button>
+          <button type="button" class="btn btn-secondary" onclick="closeOptimizeReportModal(); window.print();">พิมพ์รายงาน PDF</button>
+          <button type="button" class="btn btn-lime" onclick="closeOptimizeReportModal(); exportImage();">บันทึกรูป PNG</button>
+        </div>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-primary" onclick="closeOptimizeReportModal()">เสร็จสิ้น</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: เพิ่มแถวงานใหม่ (เลือกได้หลายคนพร้อมลิ้งก์งานร่วมกันทันที) -->
+  <div class="modal-backdrop" id="addRowModal" onclick="handleBackdropClick(event, 'addRowModal')">
+    <div class="modal modal-lg">
+      <h3>
+        <span>เพิ่มแถวงานใหม่ (เลือกเดี่ยวหรือเลือกเป็นทีม)</span>
         <button type="button" class="popover-close" onclick="closeAddRowModal()" aria-label="ปิด">
           <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </h3>
 
+      <div class="form-group">
+        <label>เลือกเจ้าหน้าที่ผู้ปฏิบัติงาน (คลิกเลือกได้มากกว่า 1 คนหากไปที่เดียวกัน)</label>
+        <div class="staff-pick-grid" id="addRowStaffGrid"></div>
+        <label class="checkbox-row" id="addRowAutoLinkWrap">
+          <input type="checkbox" id="addRowAutoLinkCheck" checked>
+          <span>ลิ้งก์ข้อมูลงานของคนที่เลือกร่วมกันอัตโนมัติ (แก้ไขครั้งเดียวอัปเดตทุกคนในทีม)</span>
+        </label>
+      </div>
+
       <div class="form-row-2">
-        <div class="form-group">
-          <label for="addRowStaffSelect">เจ้าหน้าที่</label>
-          <select id="addRowStaffSelect" class="form-control"></select>
-        </div>
         <div class="form-group">
           <label for="addRowDateInput">วันที่ปฏิบัติงาน</label>
           <input
@@ -218,6 +414,10 @@
             class="form-control"
             onclick="openNativeDatePicker(this)"
           >
+        </div>
+        <div class="form-group">
+          <label for="addRowTypeSelect">ประเภทงาน</label>
+          <select id="addRowTypeSelect" class="form-control"></select>
         </div>
       </div>
 
@@ -237,15 +437,10 @@
         <input type="text" id="addRowDetailInput" class="form-control" placeholder="เช่น CAL, ออก Cert., ทำ CP">
       </div>
 
-      <div class="form-group">
-        <label for="addRowTypeSelect">ประเภทงาน</label>
-        <select id="addRowTypeSelect" class="form-control"></select>
-      </div>
-
       <div class="modal-footer">
         <div class="modal-footer-right">
           <button type="button" class="btn btn-secondary" onclick="closeAddRowModal()">ยกเลิก</button>
-          <button type="button" class="btn btn-primary" onclick="confirmAddRow()">เพิ่มแถวงาน</button>
+          <button type="button" class="btn btn-primary" onclick="confirmAddRow()">เพิ่มลงตาราง</button>
         </div>
       </div>
     </div>
