@@ -10,25 +10,40 @@ const DEFAULT_TYPES = [
 ];
 
 const DEFAULT_TABLE_COLORS = {
-  themeId: "navy",
-  headerBg: "#1e293b",
+  themeId: "charcoal",
+  headerBg: "#18181b",
   headerText: "#ffffff",
-  borderColor: "#cbd5e1",
-  outerBorderColor: "#94a3b8",
-  bodyText: "#1e293b",
-  bannerBgStart: "#0f172a",
-  bannerBgEnd: "#1e3a8a",
+  borderColor: "#e4e4e7",
+  outerBorderColor: "#d4d4d8",
+  bodyText: "#18181b",
+  bannerBgStart: "#18181b",
+  bannerBgEnd: "#27272a",
   bannerText: "#ffffff",
   boardBg: "#ffffff",
-  avatarBorder: "#2563eb",
-  summaryLabelBg: "#0f172a",
+  avatarBorder: "#18181b",
+  summaryLabelBg: "#18181b",
   rowColorMode: "byType",
   oddRowBg: "#ffffff",
-  evenRowBg: "#f1f5f9",
+  evenRowBg: "#f4f5f7",
   uniformRowBg: "#ffffff"
 };
 
 const TABLE_THEME_PRESETS = [
+  {
+    id: "charcoal",
+    name: "ดำชาร์โคล-ไลม์ (Charcoal)",
+    headerBg: "#18181b",
+    headerText: "#ffffff",
+    borderColor: "#e4e4e7",
+    outerBorderColor: "#d4d4d8",
+    bodyText: "#18181b",
+    bannerBgStart: "#18181b",
+    bannerBgEnd: "#27272a",
+    bannerText: "#ffffff",
+    boardBg: "#ffffff",
+    avatarBorder: "#18181b",
+    summaryLabelBg: "#18181b"
+  },
   {
     id: "navy",
     name: "กรมท่ามาตรฐาน (Navy)",

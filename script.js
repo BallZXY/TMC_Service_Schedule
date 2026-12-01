@@ -28,35 +28,35 @@ const TEXT_SIZE_PRESETS = {
     headSize: "12px",
     staffSize: "13px",
     subSize: "11px",
-    padY: "7px",
+    padY: "7.5px",
     padX: "9px",
     avatarSize: "34px"
   },
   m: {
-    fontSize: "14px",
-    headSize: "13px",
+    fontSize: "14.5px",
+    headSize: "13.5px",
     staffSize: "14.5px",
     subSize: "11.5px",
-    padY: "9.5px",
-    padX: "11px",
+    padY: "10px",
+    padX: "12px",
     avatarSize: "38px"
   },
   l: {
-    fontSize: "15.5px",
-    headSize: "14px",
+    fontSize: "16px",
+    headSize: "14.5px",
     staffSize: "16px",
     subSize: "12.5px",
-    padY: "11px",
-    padX: "12px",
+    padY: "11.5px",
+    padX: "13px",
     avatarSize: "42px"
   },
   xl: {
-    fontSize: "17px",
-    headSize: "15px",
+    fontSize: "17.5px",
+    headSize: "15.5px",
     staffSize: "17.5px",
     subSize: "13px",
-    padY: "12.5px",
-    padX: "13px",
+    padY: "13px",
+    padX: "14px",
     avatarSize: "46px"
   }
 };
@@ -1410,75 +1410,17 @@ function renderAll() {
 }
 
 function renderTopCapsuleAndKpis() {
-  // 1. แสดงกลุ่มคนที่ไปทำงานที่เดียวกันในแถบสีเขียวด้านบน (เหมือนภาพ Reference)
-  const limeTrack = document.getElementById("limeTeamPills");
-  const groupBuckets = new Map();
-  state.rows.forEach((r) => {
-    if (r.linkGroupId) {
-      if (!groupBuckets.has(r.linkGroupId)) groupBuckets.set(r.linkGroupId, []);
-      groupBuckets.get(r.linkGroupId).push(r);
-    }
-  });
-
-  const activeTeams = Array.from(groupBuckets.values()).filter((arr) => arr.length > 1);
-  if (limeTrack) {
-    if (activeTeams.length === 0) {
-      limeTrack.innerHTML = `<span style="font-size:12px; font-weight:600; padding-left:6px;">พร้อมใช้งานระบบลิ้งก์ทีมร่วม</span>`;
-    } else {
-      limeTrack.innerHTML = activeTeams.slice(0, 3).map((teamRows) => {
-        const companyShort = (teamRows[0].company || "").split("/")[0].trim();
-        const avatarsHtml = teamRows.slice(0, 4).map((tr) => {
-          const st = state.staff.find((s) => s.id === tr.staffId);
-          const src = (st && st.avatar) || FALLBACK_AVATAR_SVG;
-          const tf = st ? getAvatarTransformCss(st.zoom, st.posX, st.posY) : "";
-          return `<span class="stack-img"><img src="${src}" style="${tf}" alt=""></span>`;
-        }).join("");
-
-        return `
-          <span class="lime-team-chip" title="ทีมปฏิบัติงานร่วม: ${escapeHtml(teamRows[0].company)}">
-            <span class="mini-avatar-stack">${avatarsHtml}</span>
-            <span>${escapeHtml(companyShort)}</span>
-          </span>
-        `;
-      }).join("");
-    }
-  }
-
-  // 2. ตัวเลข KPI ขนาดใหญ่ด้านขวาบน
   const totalStaff = state.staff.length;
   const inLabCount = state.rows.filter((r) => r.type.toLowerCase().includes("in lab")).length;
   const onSiteCount = state.rows.length - inLabCount;
 
-  const kpisEl = document.getElementById("heroKpis");
-  if (kpisEl) {
-    kpisEl.innerHTML = `
-      <div class="kpi-metric">
-        <span class="kpi-number">${totalStaff}</span>
-        <div class="kpi-meta">
-          <span class="kpi-label">บุคลากร</span>
-        </div>
-      </div>
-      <div class="kpi-metric">
-        <span class="kpi-number">${onSiteCount}</span>
-        <div class="kpi-meta">
-          ${activeTeams.length > 0 ? `<span class="kpi-badge">${activeTeams.length} ทีมร่วม</span>` : ""}
-          <span class="kpi-label">On Site</span>
-        </div>
-      </div>
-      <div class="kpi-metric">
-        <span class="kpi-number">${inLabCount}</span>
-        <div class="kpi-meta">
-          <span class="kpi-label">In Lab</span>
-        </div>
-      </div>
-    `;
-  }
-
-  // 3. คำอธิบายใต้หัวข้อรายงานบนบอร์ด
   const metaCaption = document.getElementById("boardMetaCaption");
   if (metaCaption) {
     const uniqueDates = [...new Set(state.rows.map((r) => r.date).filter(Boolean))];
-    const dateLabel = uniqueDates.length === 1 ? `ประจำวันที่ ${uniqueDates[0]}` : `รวม ${state.rows.length} รายการปฏิบัติงาน`;
+    const dateLabel =
+      uniqueDates.length === 1
+        ? `ประจำวันที่ ${uniqueDates[0]}`
+        : `รวม ${state.rows.length} รายการปฏิบัติงาน`;
     metaCaption.textContent = `${dateLabel} · บุคลากรทั้งหมด ${totalStaff} คน · ออกหน้างาน ${onSiteCount} รายการ · ปฏิบัติงานในแล็บ ${inLabCount} รายการ`;
   }
 }
