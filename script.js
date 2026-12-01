@@ -1521,7 +1521,7 @@ function renderTable() {
             >
           </div>
         </td>
-        <td class="td-bold" ${cellStyle("staff")} onclick="handleCellClick(${row.id}, 'staff')">
+        <td class="td-center td-bold" ${cellStyle("staff")} onclick="handleCellClick(${row.id}, 'staff')">
           <div class="staff-cell-wrap">
             <span class="staff-name-readonly">${escapeHtml(staffObj.name)}</span>
             ${linkedBadgeHtml}
@@ -1538,7 +1538,7 @@ function renderTable() {
           >
           <span class="date-badge-export">${escapeHtml(displayDate)}</span>
         </td>
-        <td ${cellStyle("company")} onclick="handleCellClick(${row.id}, 'company')">
+        <td class="td-center" ${cellStyle("company")} onclick="handleCellClick(${row.id}, 'company')">
           <div
             class="editable-cell"
             contenteditable="true"
