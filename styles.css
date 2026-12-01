@@ -774,6 +774,10 @@ tbody tr:hover td {
   font-weight: 600;
 }
 
+.hide-table-avatar .col-table-avatar {
+  display: none !important;
+}
+
 /* Modern Sequence Pill Badge */
 .td-seq {
   font-variant-numeric: tabular-nums;

@@ -63,7 +63,8 @@ const TEXT_SIZE_PRESETS = {
 
 const DEFAULT_TABLE_SETTINGS = {
   textSize: "m",
-  showSummary: true
+  showSummary: true,
+  showTableAvatar: true
 };
 
 const FALLBACK_AVATAR_SVG =
@@ -669,6 +670,30 @@ function toggleSummarySection(checked) {
   autoSave(true);
 }
 
+function applyTableAvatarVisibilityToDOM() {
+  if (!state.tableSettings) {
+    state.tableSettings = cloneData(DEFAULT_TABLE_SETTINGS);
+  }
+  const showAvatar = state.tableSettings.showTableAvatar !== false;
+  const toggleEl = document.getElementById("showTableAvatarToggle");
+  if (toggleEl) {
+    toggleEl.checked = showAvatar;
+  }
+  const board = document.getElementById("capture-board");
+  if (board) {
+    board.classList.toggle("hide-table-avatar", !showAvatar);
+  }
+}
+
+function toggleTableAvatarColumn(checked) {
+  if (!state.tableSettings) {
+    state.tableSettings = cloneData(DEFAULT_TABLE_SETTINGS);
+  }
+  state.tableSettings.showTableAvatar = Boolean(checked);
+  applyTableAvatarVisibilityToDOM();
+  autoSave(true);
+}
+
 function applyTableColorsToDOM() {
   const tc = state.tableColors || DEFAULT_TABLE_COLORS;
   const root = document.documentElement;
@@ -1258,6 +1283,7 @@ function renderAll() {
   applyTableColorsToDOM();
   applyTableTypographyToDOM();
   applySummaryVisibilityToDOM();
+  applyTableAvatarVisibilityToDOM();
 
   const boardTitle = document.getElementById("boardTitle");
   if (boardTitle && document.activeElement !== boardTitle) {
@@ -1458,9 +1484,10 @@ function renderTable() {
   const filtered = getFilteredRows();
 
   if (filtered.length === 0) {
+    const emptyColspan = state.tableSettings && state.tableSettings.showTableAvatar === false ? 8 : 9;
     tbody.innerHTML = `
       <tr>
-        <td colspan="9" class="td-center" style="padding:28px; color:#64748b; background:#ffffff;">
+        <td colspan="${emptyColspan}" class="td-center" style="padding:28px; color:#64748b; background:#ffffff;">
           ไม่พบรายการตารางงานที่ตรงกับเงื่อนไข
         </td>
       </tr>
@@ -1508,7 +1535,7 @@ function renderTable() {
     return `
       <tr data-row-tr="${row.id}" style="background-color:${bg};">
         <td class="td-center td-seq"><span class="seq-badge">${idx + 1}</span></td>
-        <td class="td-center">
+        <td class="td-center col-table-avatar">
           <div class="row-avatar">
             <img
               src="${avatarSrc}"

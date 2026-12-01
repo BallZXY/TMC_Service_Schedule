@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ตารางการทำงาน On Site &amp; In Lab (TMS/TMC)</title>
-  <link rel="icon" type="image/svg+xml" href="logo.svg?v=20261201-2">
-  <link rel="stylesheet" href="styles.css?v=20261201-2">
+  <link rel="icon" type="image/svg+xml" href="logo.svg?v=20261201-3">
+  <link rel="stylesheet" href="styles.css?v=20261201-3">
 </head>
 <body>
   <div class="app-container">
@@ -97,6 +97,17 @@
       </div>
 
       <div class="sub-right">
+        <!-- ติ๊กเปิด/ปิดคอลัมน์รูปภาพในตาราง -->
+        <label class="summary-toggle-pill" title="ติ๊กเพื่อแสดงหรือซ่อนคอลัมน์รูปภาพในตาราง">
+          <input
+            type="checkbox"
+            id="showTableAvatarToggle"
+            checked
+            onchange="toggleTableAvatarColumn(this.checked)"
+          >
+          <span>แสดงรูปในตาราง</span>
+        </label>
+
         <!-- ติ๊กเปิด/ปิดแถบสรุปผลรวมท้ายตาราง -->
         <label class="summary-toggle-pill" title="ติ๊กเพื่อแสดงหรือซ่อนส่วนสรุปยอดรวมท้ายตาราง">
           <input
@@ -190,7 +201,7 @@
           <thead>
             <tr>
               <th style="width: 50px;">ลำดับ</th>
-              <th style="width: 64px;">รูป</th>
+              <th class="col-table-avatar" style="width: 64px;">รูป</th>
               <th style="width: 165px;">เจ้าหน้าที่</th>
               <th style="width: 144px;">วันที่</th>
               <th style="width: 220px;">ชื่อบริษัท / สถานที่</th>
@@ -591,7 +602,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Scripts -->
-  <script src="data.js?v=20261201-2"></script>
-  <script src="script.js?v=20261201-2"></script>
+  <script src="data.js?v=20261201-3"></script>
+  <script src="script.js?v=20261201-3"></script>
 </body>
 </html>
