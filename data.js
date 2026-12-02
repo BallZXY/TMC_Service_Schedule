@@ -10,25 +10,55 @@ const DEFAULT_TYPES = [
 ];
 
 const DEFAULT_TABLE_COLORS = {
-  themeId: "sky",
-  headerBg: "#0284c7",
-  headerText: "#ffffff",
-  borderColor: "#e0f2fe",
-  outerBorderColor: "#7dd3fc",
-  bodyText: "#0f172a",
-  bannerBgStart: "#0284c7",
-  bannerBgEnd: "#38bdf8",
+  themeId: "orizon",
+  headerBg: "#f5f7fb",
+  headerText: "#525866",
+  borderColor: "#eef1f6",
+  outerBorderColor: "#e4e8f0",
+  bodyText: "#181b25",
+  bannerBgStart: "#231f54",
+  bannerBgEnd: "#36327c",
   bannerText: "#ffffff",
   boardBg: "#ffffff",
-  avatarBorder: "#0ea5e9",
-  summaryLabelBg: "#0284c7",
-  rowColorMode: "byType",
+  avatarBorder: "#d5dfee",
+  summaryLabelBg: "#231f54",
+  rowColorMode: "pill",
   oddRowBg: "#ffffff",
-  evenRowBg: "#f0f9ff",
+  evenRowBg: "#f8fafd",
   uniformRowBg: "#ffffff"
 };
 
 const TABLE_THEME_PRESETS = [
+  {
+    id: "orizon",
+    name: "คลีนสตูดิโอ (Orizon Studio)",
+    headerBg: "#f5f7fb",
+    headerText: "#525866",
+    borderColor: "#eef1f6",
+    outerBorderColor: "#e4e8f0",
+    bodyText: "#181b25",
+    bannerBgStart: "#231f54",
+    bannerBgEnd: "#36327c",
+    bannerText: "#ffffff",
+    boardBg: "#ffffff",
+    avatarBorder: "#d5dfee",
+    summaryLabelBg: "#231f54"
+  },
+  {
+    id: "midnight",
+    name: "อินดิโก้เข้ม (Midnight Indigo)",
+    headerBg: "#231f54",
+    headerText: "#ffffff",
+    borderColor: "#eaeef5",
+    outerBorderColor: "#d5dce8",
+    bodyText: "#181b25",
+    bannerBgStart: "#231f54",
+    bannerBgEnd: "#3b368c",
+    bannerText: "#ffffff",
+    boardBg: "#ffffff",
+    avatarBorder: "#6366f1",
+    summaryLabelBg: "#231f54"
+  },
   {
     id: "sky",
     name: "ฟ้าสกายบลู-ขาว (Sky-Blue & White)",
@@ -43,21 +73,6 @@ const TABLE_THEME_PRESETS = [
     boardBg: "#ffffff",
     avatarBorder: "#0ea5e9",
     summaryLabelBg: "#0284c7"
-  },
-  {
-    id: "ice",
-    name: "ฟ้าอ่อนคลีน-ขาว (Soft Sky Light)",
-    headerBg: "#e0f2fe",
-    headerText: "#0369a1",
-    borderColor: "#e0f2fe",
-    outerBorderColor: "#bae6fd",
-    bodyText: "#0f172a",
-    bannerBgStart: "#0ea5e9",
-    bannerBgEnd: "#38bdf8",
-    bannerText: "#ffffff",
-    boardBg: "#ffffff",
-    avatarBorder: "#38bdf8",
-    summaryLabelBg: "#0ea5e9"
   },
   {
     id: "navy",

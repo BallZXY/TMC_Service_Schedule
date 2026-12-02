@@ -28,34 +28,34 @@ const TEXT_SIZE_PRESETS = {
     headSize: "12px",
     staffSize: "13px",
     subSize: "11px",
-    padY: "7.5px",
+    padY: "8px",
     padX: "9px",
     avatarSize: "34px"
   },
   m: {
-    fontSize: "14.5px",
-    headSize: "13.5px",
-    staffSize: "14.5px",
+    fontSize: "14px",
+    headSize: "12.5px",
+    staffSize: "14px",
     subSize: "11.5px",
-    padY: "10px",
+    padY: "11px",
     padX: "12px",
     avatarSize: "38px"
   },
   l: {
-    fontSize: "16px",
-    headSize: "14.5px",
-    staffSize: "16px",
-    subSize: "12.5px",
-    padY: "11.5px",
+    fontSize: "15.5px",
+    headSize: "13.5px",
+    staffSize: "15.5px",
+    subSize: "12px",
+    padY: "12.5px",
     padX: "13px",
     avatarSize: "42px"
   },
   xl: {
-    fontSize: "17.5px",
-    headSize: "15.5px",
-    staffSize: "17.5px",
-    subSize: "13px",
-    padY: "13px",
+    fontSize: "17px",
+    headSize: "14.5px",
+    staffSize: "17px",
+    subSize: "12.5px",
+    padY: "14px",
     padX: "14px",
     avatarSize: "46px"
   }
@@ -184,7 +184,7 @@ function createDefaultState() {
     jobTypes: cloneData(DEFAULT_TYPES),
     tableColors: cloneData(DEFAULT_TABLE_COLORS),
     tableSettings: cloneData(DEFAULT_TABLE_SETTINGS),
-    themeRevision: 2,
+    themeRevision: 3,
     filter: "ALL",
     updatedAt: 0
   };
@@ -220,7 +220,7 @@ function normalizeLoadedState(parsed) {
   const migratedRows = !parsed.tableSettings
     ? seedInitialAutoLinks(parsed.rows)
     : parsed.rows;
-  const isNewThemeRev = Number(parsed.themeRevision) >= 2;
+  const isNewThemeRev = Number(parsed.themeRevision) >= 3;
   const resolvedTableColors = isNewThemeRev
     ? { ...cloneData(DEFAULT_TABLE_COLORS), ...(parsed.tableColors || {}) }
     : cloneData(DEFAULT_TABLE_COLORS);
@@ -237,7 +237,7 @@ function normalizeLoadedState(parsed) {
       ...cloneData(DEFAULT_TABLE_SETTINGS),
       ...(parsed.tableSettings || {})
     },
-    themeRevision: 2,
+    themeRevision: 3,
     filter: state.filter || "ALL",
     updatedAt: Number(parsed.updatedAt) || 0
   };
@@ -534,9 +534,60 @@ window.addEventListener("online", () => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeRowColorPopover();
+    closeViewOptionsPopover();
     document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
   }
 });
+
+function toggleViewOptionsPopover(event) {
+  if (event) event.stopPropagation();
+  const pop = document.getElementById("viewOptionsPopover");
+  const btn = document.getElementById("viewPopoverBtn");
+  if (!pop || !btn) return;
+
+  if (pop.classList.contains("open")) {
+    pop.classList.remove("open");
+    return;
+  }
+
+  closeRowColorPopover();
+  pop.classList.add("open");
+
+  const rect = btn.getBoundingClientRect();
+  const popWidth = 286;
+  let left = rect.left + rect.width / 2 - popWidth / 2;
+  let top = rect.bottom + 12;
+
+  if (left < 12) left = 12;
+  if (left + popWidth > window.innerWidth - 12) {
+    left = window.innerWidth - popWidth - 12;
+  }
+
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+function closeViewOptionsPopover() {
+  const pop = document.getElementById("viewOptionsPopover");
+  if (pop) pop.classList.remove("open");
+}
+
+function focusSearchInput() {
+  const input = document.getElementById("searchInput");
+  if (!input) return;
+  input.scrollIntoView({ behavior: "smooth", block: "center" });
+  input.focus();
+}
+
+function openBackupModal() {
+  const modal = document.getElementById("backupModal");
+  if (modal) modal.classList.add("open");
+}
+
+function closeBackupModal() {
+  const modal = document.getElementById("backupModal");
+  if (modal) modal.classList.remove("open");
+}
 
 function handleBackdropClick(event, modalId) {
   if (event.target === event.currentTarget) {
@@ -655,6 +706,10 @@ function applySummaryVisibilityToDOM() {
   if (toggleEl) {
     toggleEl.checked = show;
   }
+  const popCheck = document.getElementById("popSummaryCheck");
+  if (popCheck) {
+    popCheck.checked = show;
+  }
   const summarySection = document.getElementById("summarySection");
   if (summarySection) {
     summarySection.style.display = show ? "flex" : "none";
@@ -678,6 +733,10 @@ function applyTableAvatarVisibilityToDOM() {
   const toggleEl = document.getElementById("showTableAvatarToggle");
   if (toggleEl) {
     toggleEl.checked = showAvatar;
+  }
+  const popAvatarCheck = document.getElementById("popTableAvatarCheck");
+  if (popAvatarCheck) {
+    popAvatarCheck.checked = showAvatar;
   }
   const board = document.getElementById("capture-board");
   if (board) {
@@ -729,6 +788,9 @@ function getRowBackgroundColor(row, rowIndex) {
     return row.customColor;
   }
   const tc = state.tableColors || DEFAULT_TABLE_COLORS;
+  if (tc.rowColorMode === "pill") {
+    return "#ffffff";
+  }
   if (tc.rowColorMode === "striped") {
     return rowIndex % 2 === 0 ? tc.oddRowBg : tc.evenRowBg;
   }
@@ -787,7 +849,8 @@ function renderTableColorModalControls() {
   });
 
   const modes = [
-    { id: "byType", label: "แยกสีตามประเภทงาน" },
+    { id: "pill", label: "คลีนมินิมอล (สีเฉพาะป้ายประเภทงาน)" },
+    { id: "byType", label: "ระบายสีเต็มแถวตามประเภทงาน" },
     { id: "striped", label: "สลับสีแถวคู่-คี่" },
     { id: "uniform", label: "สีพื้นหลังเดียว" }
   ];
@@ -797,7 +860,8 @@ function renderTableColorModalControls() {
     </button>
   `).join("");
 
-  document.getElementById("modeByTypeOptions").style.display = tc.rowColorMode === "byType" ? "grid" : "none";
+  document.getElementById("modeByTypeOptions").style.display =
+    tc.rowColorMode === "pill" || tc.rowColorMode === "byType" ? "grid" : "none";
   document.getElementById("modeStripedOptions").style.display = tc.rowColorMode === "striped" ? "grid" : "none";
   document.getElementById("modeUniformOptions").style.display = tc.rowColorMode === "uniform" ? "grid" : "none";
 
@@ -1003,9 +1067,17 @@ function clearRowOrCellColor() {
 
 document.addEventListener("click", (e) => {
   const popover = document.getElementById("rowColorPopover");
-  if (!popover || !popover.classList.contains("open")) return;
-  if (!popover.contains(e.target) && !e.target.closest(".row-btn-color")) {
-    closeRowColorPopover();
+  if (popover && popover.classList.contains("open")) {
+    if (!popover.contains(e.target) && !e.target.closest(".row-btn-color")) {
+      closeRowColorPopover();
+    }
+  }
+
+  const viewPop = document.getElementById("viewOptionsPopover");
+  if (viewPop && viewPop.classList.contains("open")) {
+    if (!viewPop.contains(e.target) && !e.target.closest("#viewPopoverBtn")) {
+      closeViewOptionsPopover();
+    }
   }
 });
 
@@ -1327,6 +1399,8 @@ function renderFilterBar() {
       ทั้งหมด (${state.rows.length})
     </button>
   `;
+  let notchOptionsHtml = `<option value="ALL">ทั้งหมด (${state.rows.length} รายการ)</option>`;
+
   state.jobTypes.forEach((t) => {
     const count = state.rows.filter((r) => r.type === t.name).length;
     const safeName = escapeHtml(t.name);
@@ -1337,8 +1411,18 @@ function renderFilterBar() {
         ${safeName} (${count})
       </button>
     `;
+    notchOptionsHtml += `<option value="${safeName}">${safeName} (${count})</option>`;
   });
-  bar.innerHTML = html;
+
+  if (bar) {
+    bar.innerHTML = html;
+  }
+
+  const notchSelect = document.getElementById("notchFilterSelect");
+  if (notchSelect) {
+    notchSelect.innerHTML = notchOptionsHtml;
+    notchSelect.value = state.filter || "ALL";
+  }
 }
 
 function setFilter(filterValue) {
@@ -1526,6 +1610,11 @@ function renderTable() {
     const isoDate = toIsoDate(row.date);
     const displayDate = formatDisplayDate(isoDate);
 
+    const typeColor = getTypeColor(row.type);
+    const rowMode = (state.tableColors && state.tableColors.rowColorMode) || "pill";
+    const selectPillBg = rowMode === "byType" ? "rgba(255, 255, 255, 0.9)" : typeColor;
+    const badgePillBg = rowMode === "byType" ? "rgba(255, 255, 255, 0.92)" : typeColor;
+
     const typeOptionsHtml = state.jobTypes.map((t) => `
       <option value="${escapeHtml(t.name)}" ${t.name === row.type ? "selected" : ""}>${escapeHtml(t.name)}</option>
     `).join("");
@@ -1602,10 +1691,10 @@ function renderTable() {
           >${escapeHtml(row.detail)}</div>
         </td>
         <td class="td-center" ${cellStyle("type")} onclick="handleCellClick(${row.id}, 'type')">
-          <select class="type-select" onchange="updateRowType(${row.id}, this.value)">
+          <select class="type-select" style="background-color:${selectPillBg};" onchange="updateRowType(${row.id}, this.value)">
             ${typeOptionsHtml}
           </select>
-          <span class="type-badge-export">${escapeHtml(row.type)}</span>
+          <span class="type-badge-export" style="background-color:${badgePillBg};">${escapeHtml(row.type)}</span>
         </td>
         <td class="td-center no-export">
           <div class="row-actions">
@@ -1838,20 +1927,28 @@ function confirmAddRow() {
 
 function renderSummary() {
   const container = document.getElementById("summaryCards");
+  if (!container) return;
+
   let cardsHtml = state.jobTypes.map((t) => {
     const count = state.rows.filter((r) => r.type === t.name).length;
     return `
-      <div class="sum-card" style="background:${t.color};">
-        <div class="sum-card-title">${escapeHtml(t.name)}</div>
-        <div class="sum-card-val">${count} รายการ</div>
+      <div class="sum-card">
+        <div class="sum-card-top">
+          <span class="sum-card-title">${escapeHtml(t.name)}</span>
+          <span class="sum-card-dot" style="background:${t.color};"></span>
+        </div>
+        <div class="sum-card-val">${count}<span class="sum-card-unit">รายการ</span></div>
       </div>
     `;
   }).join("");
 
   cardsHtml += `
-    <div class="sum-card" style="background:#f0f9ff;">
-      <div class="sum-card-title">จำนวนบุคลากรทั้งหมด</div>
-      <div class="sum-card-val">${state.staff.length} คน</div>
+    <div class="sum-card">
+      <div class="sum-card-top">
+        <span class="sum-card-title">จำนวนบุคลากร</span>
+        <span class="sum-card-dot" style="background:#231f54;"></span>
+      </div>
+      <div class="sum-card-val">${state.staff.length}<span class="sum-card-unit">คน</span></div>
     </div>
   `;
   container.innerHTML = cardsHtml;
@@ -2358,6 +2455,7 @@ async function prepareBoardAvatarsForCapture(board) {
 function exportImage() {
   flushPendingEditsBeforeUnload();
   closeRowColorPopover();
+  closeViewOptionsPopover();
   const board = document.getElementById("capture-board");
   const bgColor = (state.tableColors && state.tableColors.boardBg) || "#ffffff";
   board.classList.add("exporting");
