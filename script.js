@@ -7,9 +7,13 @@
  */
 
 const CLOUD_API_URL =
-  typeof window !== "undefined" && window.location.hostname.endsWith("netlify.app")
+  typeof window !== "undefined" &&
+  window.location.protocol.startsWith("http") &&
+  !window.location.hostname.endsWith("github.io") &&
+  window.location.hostname !== "localhost" &&
+  window.location.hostname !== "127.0.0.1"
     ? "/api/schedule"
-    : "https://tmc-service-schedule.netlify.app/api/schedule";
+    : "https://tmc-service-schedule.vercel.app/api/schedule";
 
 const STORAGE_KEY = "tms_tmc_schedule_v14";
 const PENDING_SYNC_KEY = "tms_tmc_pending_cloud_sync";
@@ -702,10 +706,6 @@ function applySummaryVisibilityToDOM() {
     state.tableSettings = cloneData(DEFAULT_TABLE_SETTINGS);
   }
   const show = state.tableSettings.showSummary !== false;
-  const toggleEl = document.getElementById("showSummaryToggle");
-  if (toggleEl) {
-    toggleEl.checked = show;
-  }
   const popCheck = document.getElementById("popSummaryCheck");
   if (popCheck) {
     popCheck.checked = show;
@@ -730,10 +730,6 @@ function applyTableAvatarVisibilityToDOM() {
     state.tableSettings = cloneData(DEFAULT_TABLE_SETTINGS);
   }
   const showAvatar = state.tableSettings.showTableAvatar !== false;
-  const toggleEl = document.getElementById("showTableAvatarToggle");
-  if (toggleEl) {
-    toggleEl.checked = showAvatar;
-  }
   const popAvatarCheck = document.getElementById("popTableAvatarCheck");
   if (popAvatarCheck) {
     popAvatarCheck.checked = showAvatar;
